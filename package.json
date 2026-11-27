@@ -1,0 +1,17 @@
+﻿{
+  "name": "dsh-novel-idole",
+  "version": "0.0.0",
+  "description": "DSH 小说插件·偶像二创：明星/男团资料与 CP 关系档案整理，来源为用户投喂或授权内容，不做平台抓取（0.0.0 占位，功能开发中）",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js" },
+  "files": ["index.js", "README.md", "LICENSE"],
+  "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "novel", "novel-writing"],
+  "license": "MIT",
+  "author": "DrizzleGig",
+  "repository": { "type": "git", "url": "git+https://github.com/DrizzleGig/dsh-novel-idole.git" },
+  "homepage": "https://github.com/DrizzleGig/dsh-novel-idole",
+  "bugs": { "url": "https://github.com/DrizzleGig/dsh-novel-idole/issues" },
+  "publishConfig": { "registry": "https://registry.npmjs.org/", "access": "public" },
+  "engines": { "node": ">=20" }
+}
