@@ -1,17 +1,92 @@
-﻿{
+{
   "name": "dsh-novel-idole",
-  "version": "0.0.0",
-  "description": "DSH 小说插件·偶像二创：明星/男团资料与 CP 关系档案整理，来源为用户投喂或授权内容，不做平台抓取（0.0.0 占位，功能开发中）",
+  "version": "0.1.0",
+  "description": "DSH 小说插件·偶像二创：明星/CP 资料工作台。登录态采集微博/全网/B 站/同人链接，整理有出处的素材、时间线、CP 档案、同人雷达与写前简报；只写 .dsh-novel-idole/，默认人工在环、低频限量。",
   "type": "module",
   "main": "index.js",
-  "exports": { ".": "./index.js" },
-  "files": ["index.js", "README.md", "LICENSE"],
-  "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "novel", "novel-writing"],
+  "exports": {
+    ".": "./index.js",
+    "./remote": "./lib/remote.js",
+    "./client": "./client.js",
+    "./lib/*": "./lib/*",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "client.js",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "novel",
+    "idol",
+    "cp",
+    "fanfic",
+    "weibo"
+  ],
   "license": "MIT",
   "author": "DrizzleGig",
-  "repository": { "type": "git", "url": "git+https://github.com/DrizzleGig/dsh-novel-idole.git" },
+  "contributors": [
+    {
+      "name": "MiyueWinter",
+      "email": "mingyue_11129@qq.com",
+      "url": "https://github.com/MiyueWinter"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DrizzleGig/dsh-novel-idole.git"
+  },
   "homepage": "https://github.com/DrizzleGig/dsh-novel-idole",
-  "bugs": { "url": "https://github.com/DrizzleGig/dsh-novel-idole/issues" },
-  "publishConfig": { "registry": "https://registry.npmjs.org/", "access": "public" },
-  "engines": { "node": ">=20" }
+  "bugs": {
+    "url": "https://github.com/DrizzleGig/dsh-novel-idole/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-typert-protocol": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
 }

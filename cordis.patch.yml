@@ -1,0 +1,6 @@
+- insert:
+    - id: dsh-novel-idole
+      name: dsh-novel-idole
+      config: {}
+    - id: dsh-novel-idole-remote
+      name: dsh-novel-idole/remote

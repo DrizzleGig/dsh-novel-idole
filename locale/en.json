@@ -1,0 +1,9 @@
+{
+  "meta": {
+    "title": "Idol",
+    "detail": "docs/DETAIL.md",
+    "description": "An idol/CP fanwork research desk: collect public posts from a logged-in browser, organise evidence, timelines, CP profiles, fanwork radar and a pre-writing brief. Writes only .dsh-novel-idole/; human-in-the-loop and rate-limited by default."
+  },
+  "name": "Idol",
+  "description": "Idol/CP research desk: sources, evidence, timeline, CP profile, fanwork radar, pre-writing brief."
+}

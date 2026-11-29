@@ -1,9 +1,36 @@
-﻿# dsh-novel-idole
+# 偶像二创资料工作台 · DSH Novel Idole
 
-DSH 小说插件·偶像二创：明星/男团资料与 CP 关系档案整理，来源为用户投喂或授权内容，不做平台抓取（0.0.0 占位，功能开发中）
+[![npm](https://img.shields.io/npm/v/dsh-novel-idole?label=npm&color=orange)](https://www.npmjs.com/package/dsh-novel-idole)
 
-> **0.0.0 占位版本**：仅用于在 npm 与 GitHub 上先行建包（插件市场要求建包满 24 小时后方可提交）。
-> 当前不提供任何功能；正式能力开发中。
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[![GitHub Stars](https://img.shields.io/github/stars/DrizzleGig/dsh-novel-idole?style=social)](https://github.com/DrizzleGig/dsh-novel-idole)
+
+**明星 / CP 二创资料工作台**（DSH 插件）。输入明星或 CP，插件在使用者本人登录的浏览器里采集微博等平台的公开内容，结合全网搜索、B 站、同人链接与手工投喂，整理成有出处、可核对、可删除的资料库；再生成时间线、CP 档案、同人雷达与写前简报。
+
+> **追星有迹可循，创作有据可依。**
+
+追星时收藏的帖子找不到，嗑 CP 时互动素材散落各处，写同人还要反复翻微博、B 站和 AO3？这个插件把喜欢的人、CP 和灵感整理成自己的二创资料库；资料由你选择，观点由你判断，故事由你决定。
+
+> **定位**：不是无人值守爬虫，不是「一键自动写同人」。默认人工在环、单页/单次、低频限量；只读公开内容；导出是单向快照。
+> **真人边界**：只做虚构二创；CP 关系永远是 `fanon`，不表示现实中存在恋爱关系；真人亲密内容默认关闭。
+
+## 功能
+
+- **界面底色**：跟随宿主 + 19 种浅色（素纸/薄荷/天青/薰衣草/蜜桃/藕粉/沙金/柠檬/鼠尾草/冰蓝/丁香/珊瑚/海沫/麦田/云白/胭脂/苔绿/海盐/梅子），选择后记住。
+- **项目 / 人物 / CP**：单人、团体、双人 CP；别名、微博 uid、作品、方向、标签、关系动态、雷点。
+- **登录态采集**：独立 Edge/Chrome 配置目录；使用者自己登录 `m.weibo.cn`，插件不保存密码。
+  - 微博：关键词搜索（综合/实时/热门/图片/视频/用户/超话）、明星主页、超话、帖子详情、评论（限量）。
+  - B 站：搜索视频、视频详情；有字幕会一起取（只取公开字幕）。
+  - 全网：必应/百度/搜狗/360 搜索候选；单 URL 抓取。
+  - 同人：AO3 / LOFTER 单作品链接，只存元数据与短摘要，不抓全文。
+  - 手工：粘贴文本、公开链接列表。
+- **素材证据库**：URL、平台 ID、作者公开标识、发布时间、抓取时间、短摘录、hash、来源查询、分类（官方/媒体/粉丝/传闻/同人/未分类）、风险标记；按平台 ID / canonical URL / 文本 hash 去重。
+- **档案**：时间线（事件 + 物料）、说法（事实/报道/传闻/同人）、CP 档案、审阅状态。
+- **同人雷达**：已收录作品的 tag 频次、近 90 天数量、完结/连载、作品列表；不做全文比对。
+- **写前简报**：人物 / 时间线 / CP / 说法 / 已有同人 / 可写方向 / 资料缺口 / 边界；每条带来源链接。
+- **导出**：Markdown 资料包、JSON 快照、kit `community-sources` 来源包、fanfic canon 提案、persona 角色卡提案。
+- **边界检查**：隐私/未成年/露骨/诽谤/拉踩/缺少虚构声明。
 
 ## 安装
 
@@ -11,6 +38,63 @@ DSH 小说插件·偶像二创：明星/男团资料与 CP 关系档案整理，
 npm i dsh-novel-idole
 ```
 
-## License
+在 DSH 的「插件」页添加本包（或本地目录）后，新开一个会话，右侧栏会出现「偶像」页签。
 
-MIT
+## 快速开始
+
+1. 新建项目：明星 / 团体 / CP。
+2. 加人物（填微博 uid 或主页链接）、加 CP（选成员、方向、标签）。
+3. 「采集」→「打开登录窗口」→ 在弹出的 Edge/Chrome 里登录 `m.weibo.cn` → 回来「检测」。
+4. 微博搜索 / 主页 / 超话各采 1 页；需要时补全网候选、B 站视频、同人链接。
+5. 「素材」里审阅分类；「档案」里把关键说法标事实/报道/传闻/同人。
+6. 「准备」→ 生成写前简报 → 导出 Markdown 或目标包。
+
+## 数据目录
+
+所有数据只写在当前工作区：
+
+```
+.dsh-novel-idole/
+├── projects/<projectId>/     # 项目、人物、CP、素材、说法、事件、同人、简报、导出
+├── browser/profile/          # 独立浏览器登录态（不存密码）
+├── jobs/                     # 采集任务记录
+├── logs/                     # 脱敏日志
+└── cache/                    # 可清理的页面缓存
+```
+
+不写 kit / fanfic / persona / character 的目录；导出只写到本项目 `exports/`，由目标插件自己导入。
+
+## 限额与合规
+
+- 默认单次搜索 ≤3 页、单次主页/超话 ≤2 页；请求间隔 2–4 秒；单轮 ≤5 分钟。
+- 遇到 418/432/403/验证码 → 停止，提示未登录/被限流；**不绕过验证码、付费墙、登录墙**。
+- 微博 `robots.txt` 对通用 agent 是 `Disallow: /`；AO3 禁止 `/works?` 搜索路径；LOFTER 禁止 `/post/`。因此本插件只做**使用者本人发起的单页/单次**采集，不做站内全量爬取。
+- 平台 ToS 仍可能限制自动化；账号可能被风控。建议使用**独立小号**做采集，不要用主账号。风险由使用者自担。
+- 只存公开内容 + 短摘录；不存私信、非公开内容、整本同人文、原图/原视频（默认）。
+- 真人只做虚构二创；不生成真人露骨性内容、换脸、声克隆、伪造记录；不采集住址/行程/证件/医疗/未成年人信息。
+
+## 常用工具
+
+Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_collect`、`idole_collect_batch`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
+
+## 已知限制（0.1.0）
+
+- 微博主页/超话/热搜需要真实登录态；匿名只验证了部分搜索接口。
+- 评论接口只做有限翻页；实际可得条数随平台变化。
+- B 站搜索/详情可能需要 cookie/buvid；失败会回退/报错。
+- AO3/LOFTER 只支持单链接；不做站内搜索抓取。
+- 小红书/豆瓣/抖音/Instagram 尚未接入（0.3 候选）。
+- 真实账号、真实站点长测按工作区规则后置；本轮以单测/夹具/模拟为主。
+- 同人雷达只基于已收录元数据，不能代表整个圈子；「空白点」是启发，不是市场结论。
+
+## 共同作者
+
+0.1.0 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
+
+## 喜欢它？
+
+如果「偶像二创资料工作台」帮你看出了资料里的问题，欢迎在 [GitHub](https://github.com/DrizzleGig/dsh-novel-idole) 点亮 ⭐，也欢迎 [Issue](https://github.com/DrizzleGig/dsh-novel-idole/issues) 或 [PR](https://github.com/DrizzleGig/dsh-novel-idole/pulls)。
+
+## 许可证
+
+MIT License，见 [LICENSE](LICENSE)。

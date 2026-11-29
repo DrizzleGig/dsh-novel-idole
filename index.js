@@ -1,11 +1,762 @@
-﻿// dsh-novel-idole 0.0.0 — 占位包
-//
-// 该版本只为在 npm / GitHub 上先行建包（插件市场要求包满 24 小时才能提交）。
-// 目前不导出任何工具、面板或数据读写；正式实现见对应方案文档。
-export const PACKAGE_NAME = "dsh-novel-idole";
-export const PACKAGE_VERSION = "0.0.0";
+/**
+ * dsh-novel-idole — Host half.
+ *
+ * Registers model-facing tools. All persistence lives under
+ * `<workspace>/.dsh-novel-idole/`; this plugin never writes another
+ * novel plugin's directory and never edits prose.
+ */
+import path from "node:path";
+import { access } from "node:fs/promises";
+import { IdoleStore } from "./lib/store.mjs";
+import { IdoleService } from "./lib/service.mjs";
+import { TOOL_INJECT } from "./lib/inject.mjs";
+import { asErrorPayload } from "./lib/core/errors.mjs";
 
-export default function register() {
-  // TODO: DSH 插件注册（Host 工具 + 右栏面板）。占位版本不注册任何能力。
-  return { name: PACKAGE_NAME, version: PACKAGE_VERSION, placeholder: true };
+export const name = "novel-idole";
+export const inject = TOOL_INJECT;
+
+const output = {
+  schema: { type: "object", additionalProperties: true },
+  render: (_args, value) => [
+    { type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) },
+  ],
+};
+
+const dirParam = {
+  type: "string",
+  description: "工作区根目录（绝对路径）。插件只在这个目录下的 .dsh-novel-idole/ 读写。",
+};
+
+let hostCtx = null;
+
+async function requireDir(args, exec) {
+  const raw = args?.dir ?? exec?.cwd;
+  if (typeof raw !== "string" || !raw.trim()) throw new Error("dir 不能为空（传工作区绝对路径）");
+  const dir = path.resolve(raw);
+  try {
+    await access(dir);
+  } catch {
+    throw new Error(`dir 不存在：${dir}`);
+  }
+  return dir;
 }
+
+async function serviceFor(dir, exec) {
+  const store = new IdoleStore(dir);
+  await store.init();
+  return new IdoleService({
+    store,
+    ctx: hostCtx,
+    agent: exec?.agent ?? null,
+    sessionId: exec?.agent?.session?.id ?? exec?.sessionId ?? "",
+  });
+}
+
+function guarded(fn) {
+  return async (args, exec) => {
+    try {
+      return { ok: true, ...(await fn(args ?? {}, exec)) };
+    } catch (error) {
+      return asErrorPayload(error);
+    }
+  };
+}
+
+const projectId = { type: "string", description: "项目 ID（p_ 开头）" };
+const platformEnum = ["weibo", "bilibili", "web", "ao3", "lofter", "jjwxc", "fanwork"];
+const kindEnum = ["search", "user", "supertopic", "post", "comments", "video", "url"];
+
+const tools = [
+  {
+    name: "idole_status",
+    description: "查看 dsh-novel-idole 的项目/素材/待审/登录态/设置摘要；只读本包目录。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.status({ projectId: args.projectId });
+    }),
+  },
+  {
+    name: "idole_list_projects",
+    description: "列出全部偶像/CP 资料项目；只读 .dsh-novel-idole/。",
+    parameters: { type: "object", properties: { dir: dirParam }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listProjects();
+    }),
+  },
+  {
+    name: "idole_create_project",
+    description: "新建一个明星/团体/CP 资料项目。type = solo/group/cp。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        title: { type: "string" },
+        type: { type: "string", enum: ["solo", "group", "cp"] },
+        fandom: { type: "string" },
+        aliases: { type: "array", items: { type: "string" } },
+        note: { type: "string" },
+      },
+      required: ["dir", "title"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.createProject({
+        title: args.title,
+        type: args.type,
+        fandom: args.fandom,
+        aliases: args.aliases,
+        note: args.note,
+      });
+    }),
+  },
+  {
+    name: "idole_update_project",
+    description: "修改项目标题/圈层/别名/声明。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        title: { type: "string" },
+        fandom: { type: "string" },
+        aliases: { type: "array", items: { type: "string" } },
+        disclaimer: { type: "string" },
+        note: { type: "string" },
+      },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.updateProject(args);
+    }),
+  },
+  {
+    name: "idole_delete_project",
+    description: "删除一个项目及其素材/说法/时间线/导出（不可恢复，需明确调用）。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.deleteProject(args);
+    }),
+  },
+  {
+    name: "idole_list_subjects",
+    description: "列出项目里的明星/团体。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listSubjects(args);
+    }),
+  },
+  {
+    name: "idole_add_subject",
+    description: "新增/更新一个明星或团体，可绑定微博 uid/主页、作品、标签。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        subjectId: { type: "string" },
+        name: { type: "string" },
+        kind: { type: "string", enum: ["person", "group"] },
+        aliases: { type: "array", items: { type: "string" } },
+        accounts: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { platform: { type: "string" }, uid: { type: "string" }, url: { type: "string" }, verified: { type: "boolean" } },
+            additionalProperties: false,
+          },
+        },
+        works: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { title: { type: "string" }, role: { type: "string" }, year: { type: "string" } },
+            additionalProperties: false,
+          },
+        },
+        tags: { type: "array", items: { type: "string" } },
+        note: { type: "string" },
+      },
+      required: ["dir", "projectId", "name"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveSubject(args);
+    }),
+  },
+  {
+    name: "idole_list_cps",
+    description: "列出项目里的 CP。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listCps(args);
+    }),
+  },
+  {
+    name: "idole_add_cp",
+    description: "新增/更新 CP：成员用 subjectId 或名字，方向/标签/关系动态/雷点。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        cpId: { type: "string" },
+        name: { type: "string" },
+        aliases: { type: "array", items: { type: "string" } },
+        members: { type: "array", items: { type: "string" } },
+        direction: { type: "string" },
+        tropes: { type: "array", items: { type: "string" } },
+        dynamics: { type: "string" },
+        warnings: { type: "string" },
+      },
+      required: ["dir", "projectId", "name"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveCp(args);
+    }),
+  },
+  {
+    name: "idole_browser_login",
+    description: "打开独立 Edge/Chrome 登录窗口（默认 m.weibo.cn）；使用者在窗口里自行登录，插件不保存密码。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, url: { type: "string" } },
+      required: ["dir"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.browserLogin({ url: args.url });
+    }),
+  },
+  {
+    name: "idole_browser_status",
+    description: "查看采集浏览器是否运行、有哪些标签页。",
+    parameters: { type: "object", properties: { dir: dirParam }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.browserStatus();
+    }),
+  },
+  {
+    name: "idole_browser_stop",
+    description: "关闭插件自己启动的采集浏览器（不影响使用者自己的浏览器）。",
+    parameters: { type: "object", properties: { dir: dirParam }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.browserStop();
+    }),
+  },
+  {
+    name: "idole_collect",
+    description: "单目标采集：微博搜索/主页/超话/帖子/评论，B 站搜索/视频，全网搜索/单 URL，AO3/LOFTER 单链接。默认人工在环、低频限量。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        platform: { type: "string", enum: platformEnum },
+        kind: { type: "string", enum: kindEnum },
+        target: { type: "string", description: "关键词/UID/超话/帖子/URL/BV 号" },
+        type: { type: "string", description: "微博搜索类型：all/realtime/image/video/user/topic/supertopic/hot" },
+        engine: { type: "string", description: "全网搜索引擎：bing/baidu/sogou/so360" },
+        pages: { type: "number" },
+        limit: { type: "number" },
+      },
+      required: ["dir", "projectId", "platform", "kind", "target"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.collect(args);
+    }),
+  },
+  {
+    name: "idole_collect_batch",
+    description: "受控批量采集：最多 6 个任务，顺序执行；遇到未登录/限流立即停止。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        intervalMs: { type: "number" },
+        tasks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              platform: { type: "string" },
+              kind: { type: "string" },
+              target: { type: "string" },
+              type: { type: "string" },
+              engine: { type: "string" },
+              pages: { type: "number" },
+              limit: { type: "number" },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["dir", "projectId", "tasks"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.collectBatch(args);
+    }),
+  },
+  {
+    name: "idole_list_jobs",
+    description: "列出采集任务历史。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listJobs(args);
+    }),
+  },
+  {
+    name: "idole_job_status",
+    description: "查看一个采集任务的进度/结果。",
+    parameters: { type: "object", properties: { dir: dirParam, jobId: { type: "string" } }, required: ["dir", "jobId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.jobStatus(args);
+    }),
+  },
+  {
+    name: "idole_cancel_job",
+    description: "请求取消一个运行中的采集任务（在下一页/下一条前生效）。",
+    parameters: { type: "object", properties: { dir: dirParam, jobId: { type: "string" } }, required: ["dir", "jobId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.cancelJob(args);
+    }),
+  },
+  {
+    name: "idole_list_assets",
+    description: "列出素材（可按平台/分类/标签/关键词过滤）。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        platform: { type: "string" },
+        classification: { type: "string" },
+        tag: { type: "string" },
+        query: { type: "string" },
+        limit: { type: "number" },
+      },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listAssets(args);
+    }),
+  },
+  {
+    name: "idole_get_asset",
+    description: "读一条素材的全文/证据字段。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, assetId: { type: "string" } }, required: ["dir", "projectId", "assetId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.getAsset(args);
+    }),
+  },
+  {
+    name: "idole_update_asset",
+    description: "改素材分类/标签/备注/摘录；不覆盖原文。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        assetId: { type: "string" },
+        classification: { type: "string", enum: ["official", "media", "fan", "rumor", "fanon", "unknown"] },
+        tags: { type: "array", items: { type: "string" } },
+        note: { type: "string" },
+        excerpt: { type: "string" },
+      },
+      required: ["dir", "projectId", "assetId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.updateAsset({ ...args, patch: args });
+    }),
+  },
+  {
+    name: "idole_delete_asset",
+    description: "删除一条素材；引用它的说法会标 stale。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, assetId: { type: "string" }, purge: { type: "boolean" } }, required: ["dir", "projectId", "assetId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.deleteAsset(args);
+    }),
+  },
+  {
+    name: "idole_ingest_manual",
+    description: "手工导入：粘贴文本（可带来源 URL/标题）或一组公开链接；链接会单页抓取。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        text: { type: "string" },
+        urls: { type: "array", items: { type: "string" } },
+        url: { type: "string" },
+        title: { type: "string" },
+        author: { type: "string" },
+        platform: { type: "string" },
+      },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.ingestManual(args);
+    }),
+  },
+  {
+    name: "idole_timeline",
+    description: "读时间线事件 + 按发布时间排序的素材（物料不是事件）。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.timeline(args);
+    }),
+  },
+  {
+    name: "idole_save_event",
+    description: "新增/更新时间线事件：日期、标题、类型、涉及主体、证据素材 ID。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        eventId: { type: "string" },
+        date: { type: "string" },
+        title: { type: "string" },
+        type: { type: "string", enum: ["work", "interaction", "statement", "controversy", "birthday", "stage", "award", "brand", "other"] },
+        subjectIds: { type: "array", items: { type: "string" } },
+        evidence: { type: "array", items: { type: "string" } },
+        status: { type: "string", enum: ["fact", "reported", "rumor", "fanon"] },
+        note: { type: "string" },
+      },
+      required: ["dir", "projectId", "title"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveEvent(args);
+    }),
+  },
+  {
+    name: "idole_list_claims",
+    description: "列出可核对说法（事实/报道/传闻/同人）及审阅状态。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, review: { type: "string" }, status: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listClaims(args);
+    }),
+  },
+  {
+    name: "idole_save_claim",
+    description: "新增/更新一条说法：statement + status + evidence 素材 ID 列表。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        claimId: { type: "string" },
+        subjectId: { type: "string" },
+        cpId: { type: "string" },
+        statement: { type: "string" },
+        category: { type: "string" },
+        status: { type: "string", enum: ["fact", "reported", "rumor", "fanon"] },
+        evidence: { type: "array", items: { type: "string" } },
+        confidence: { type: "number" },
+        review: { type: "string", enum: ["pending", "confirmed", "rejected"] },
+        date: { type: "string" },
+        note: { type: "string" },
+      },
+      required: ["dir", "projectId", "statement"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveClaim(args);
+    }),
+  },
+  {
+    name: "idole_review_claim",
+    description: "接受/拒绝/重置一条说法的审阅状态。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, claimId: { type: "string" }, review: { type: "string", enum: ["confirmed", "rejected", "pending"] } },
+      required: ["dir", "projectId", "claimId", "review"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.reviewClaim(args);
+    }),
+  },
+  {
+    name: "idole_cp_profile",
+    description: "读 CP 档案聚合：成员、素材、说法、同人统计。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, cpId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.cpProfile(args);
+    }),
+  },
+  {
+    name: "idole_save_cp_profile",
+    description: "更新 CP 档案的关系动态/标签/雷点/方向。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        cpId: { type: "string" },
+        name: { type: "string" },
+        aliases: { type: "array", items: { type: "string" } },
+        members: { type: "array", items: { type: "string" } },
+        direction: { type: "string" },
+        tropes: { type: "array", items: { type: "string" } },
+        dynamics: { type: "string" },
+        warnings: { type: "string" },
+      },
+      required: ["dir", "projectId", "name"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveCpProfile(args);
+    }),
+  },
+  {
+    name: "idole_scan_fanworks",
+    description: "扫描一条同人作品链接（AO3/LOFTER 单链接），只存元数据与短摘要，不抓全文；一次只支持一个链接。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, url: { type: "string" } }, required: ["dir", "projectId", "url"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.scanFanworks(args);
+    }),
+  },
+  {
+    name: "idole_list_fanworks",
+    description: "列出已有同人的元数据与 tag 统计。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listFanworks(args);
+    }),
+  },
+  {
+    name: "idole_brief",
+    description: "生成写前简报（确定性、带引用）：人物/时间线/CP/说法/同人/可写方向/缺口/边界。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.brief(args);
+    }),
+  },
+  {
+    name: "idole_save_brief",
+    description: "保存 Agent 改写后的写前简报（Markdown + 分节 + 引用）。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        briefId: { type: "string" },
+        title: { type: "string" },
+        markdown: { type: "string" },
+        sections: { type: "array", items: { type: "object", additionalProperties: true } },
+        citations: { type: "array", items: { type: "object", additionalProperties: true } },
+        warnings: { type: "array", items: { type: "string" } },
+        model: { type: "string" },
+      },
+      required: ["dir", "projectId", "markdown"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveBrief(args);
+    }),
+  },
+  {
+    name: "idole_check",
+    description: "写后边界检查：隐私/未成年/露骨/诽谤/拉踩/缺少虚构声明。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, text: { type: "string" } }, required: ["dir", "projectId", "text"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.check(args);
+    }),
+  },
+  {
+    name: "idole_export",
+    description: "导出资料包：markdown / json / kit（community-sources）/ fanfic（canon 提案）/ persona（角色卡提案）。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, format: { type: "string", enum: ["markdown", "json", "kit", "fanfic", "persona"] } },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.export(args);
+    }),
+  },
+  {
+    name: "idole_settings",
+    description: "读插件设置（限额/保留期/成人闸门）。",
+    parameters: { type: "object", properties: { dir: dirParam }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.getSettings();
+    }),
+  },
+  {
+    name: "idole_save_settings",
+    description: "改插件设置：limits（maxPages/maxAssetsPerRun/minDelayMs/maxDelayMs/maxRuntimeMs）、retention、adult。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        limits: { type: "object", additionalProperties: true },
+        retention: { type: "object", additionalProperties: true },
+        adult: { type: "object", additionalProperties: true },
+      },
+      required: ["dir"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveSettings(args);
+    }),
+  },
+  {
+    name: "idole_list_sources",
+    description: "列出项目的关注/采集源（watchlist）。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listSources(args);
+    }),
+  },
+  {
+    name: "idole_save_source",
+    description: "新增/更新关注源：platform/kind/url/title。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, sourceId: { type: "string" }, platform: { type: "string" }, kind: { type: "string" }, url: { type: "string" }, title: { type: "string" }, enabled: { type: "boolean" } },
+      required: ["dir", "projectId", "url"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveSource(args);
+    }),
+  },
+];
+
+export function apply(ctx) {
+  hostCtx = ctx;
+  for (const definition of tools) {
+    if (typeof ctx.tools?.register !== "function") continue;
+    ctx.effect(() => ctx.tools.register(definition));
+  }
+}
+
+export { tools };
