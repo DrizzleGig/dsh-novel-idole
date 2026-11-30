@@ -18,6 +18,10 @@
 ## 功能
 
 - **界面底色**：跟随宿主 + 19 种浅色（素纸/薄荷/天青/薰衣草/蜜桃/藕粉/沙金/柠檬/鼠尾草/冰蓝/丁香/珊瑚/海沫/麦田/云白/胭脂/苔绿/海盐/梅子），选择后记住。
+- **候选审阅**：采集/同人链接先进入候选区，人工 `入库/丢弃/标风险`；只有确认后的素材参与简报和导出。
+- **后台任务**：开始采集立即返回 jobId，可轮询进度、取消；批量最多 6 个任务；启动时旧任务标「中断」。
+- **关注源增量**：保存 source 后按水位只取新内容；游标失败不推进，能力标 best-effort。
+- **身份消歧**：从已有人物/素材作者/候选作者找身份候选，确认时检查同平台账号冲突，不按重名自动合并。
 - **项目 / 人物 / CP**：单人、团体、双人 CP；别名、微博 uid、作品、方向、标签、关系动态、雷点。
 - **登录态采集**：独立 Edge/Chrome 配置目录；使用者自己登录 `m.weibo.cn`，插件不保存密码。
   - 微博：关键词搜索（综合/实时/热门/图片/视频/用户/超话）、明星主页、超话、帖子详情、评论（限量）。
@@ -25,12 +29,13 @@
   - 全网：必应/百度/搜狗/360 搜索候选；单 URL 抓取。
   - 同人：AO3 / LOFTER 单作品链接，只存元数据与短摘要，不抓全文。
   - 手工：粘贴文本、公开链接列表。
-- **素材证据库**：URL、平台 ID、作者公开标识、发布时间、抓取时间、短摘录、hash、来源查询、分类（官方/媒体/粉丝/传闻/同人/未分类）、风险标记；按平台 ID / canonical URL / 文本 hash 去重。
-- **档案**：时间线（事件 + 物料）、说法（事实/报道/传闻/同人）、CP 档案、审阅状态。
+- **素材证据库**：URL、平台 ID、作者公开标识、发布时间、抓取时间、短摘录、hash、来源查询、分类、风险标记；按平台 ID / canonical URL / 文本 hash 去重；rawUrl 只在详情本地可见。
+- **档案**：时间线、说法（事实/报道/传闻/同人）、CP 档案、审阅状态。
+- **写前简报**：分节编辑、`[[cite:assetId]]` 出处核对、只保留有出处、revision 防覆盖；导出时渲染成来源链接。
 - **同人雷达**：已收录作品的 tag 频次、近 90 天数量、完结/连载、作品列表；不做全文比对。
-- **写前简报**：人物 / 时间线 / CP / 说法 / 已有同人 / 可写方向 / 资料缺口 / 边界；每条带来源链接。
 - **导出**：Markdown 资料包、JSON 快照、kit `community-sources` 来源包、fanfic canon 提案、persona 角色卡提案。
 - **边界检查**：隐私/未成年/露骨/诽谤/拉踩/缺少虚构声明。
+- **数据迁移**：0.1.0 数据首次加载自动迁移到 schema v2，迁移前备份到 `.dsh-novel-idole/backups/`。
 
 ## 安装
 
@@ -75,10 +80,12 @@ npm i dsh-novel-idole
 
 ## 常用工具
 
-Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_collect`、`idole_collect_batch`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
+Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.1.0）
+## 已知限制（0.2.0）
 
+- 0.2.0 的候选/后台 Job/Watchlist/身份/简报/migration 以单测和 fixture 为主；真实登录、真实站点长测仍未验收。
+- 0.1.1 已修：URL 清洗、浏览器 stop 核验 PID、LOFTER 嵌套正文、B 站字幕失败告警、侧栏竞态、契约自检、跨实例取消、轻量 SSRF。
 - 微博主页/超话/热搜需要真实登录态；匿名只验证了部分搜索接口。
 - 评论接口只做有限翻页；实际可得条数随平台变化。
 - B 站搜索/详情可能需要 cookie/buvid；失败会回退/报错。
@@ -89,7 +96,7 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 
 ## 共同作者
 
-0.1.0 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
+0.2.0 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
 
 ## 喜欢它？
 

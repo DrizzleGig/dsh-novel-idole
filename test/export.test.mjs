@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildKitSources, buildFanficProposal, buildPersonaProposal, buildMarkdownDossier } from "../lib/export.mjs";
+import { buildKitSources, buildFanficProposal, buildPersonaProposal, buildMarkdownDossier, buildSnapshot } from "../lib/export.mjs";
 
 const project = { projectId: "p_1", title: "测试", disclaimer: "虚构。", aliases: [], fandom: "内娱", type: "cp" };
 const subjects = [{ subjectId: "s_1", name: "甲", aliases: ["A"], kind: "person", works: [{ title: "剧", role: "角色" }], tags: ["演员"], official: { agency: "公司" } }];
@@ -34,4 +34,24 @@ test("markdown dossier includes disclaimer", () => {
   assert.match(markdown, /二创资料包/);
   assert.match(markdown, /虚构/);
   assert.match(markdown, /官方合作/);
+});
+
+test("exports never carry raw URL secrets", () => {
+  const dirty = {
+    ...assets[0],
+    url: "https://m.weibo.cn/status/1?token=secret&utm_source=x",
+    rawUrl: "https://m.weibo.cn/status/1?token=secret&utm_source=x",
+    canonicalUrl: "https://m.weibo.cn/status/1?token=secret",
+  };
+  const kit = buildKitSources({ project, assets: [dirty] });
+  assert.equal(kit.sources[0].url, "https://m.weibo.cn/status/1");
+  assert.doesNotMatch(JSON.stringify(kit), /token=secret/);
+
+  const markdown = buildMarkdownDossier({ project, subjects, cps, assets: [dirty], claims: [{ ...claims[0], evidence: ["a_1"] }], events: [], fanworks: [] });
+  assert.doesNotMatch(markdown, /token=secret/);
+
+  const snapshot = buildSnapshot({ project, subjects, cps, assets: [dirty], claims: [], events: [], fanworks: [], brief: null });
+  assert.doesNotMatch(JSON.stringify(snapshot), /token=secret/);
+  assert.equal(snapshot.assets[0].url, "https://m.weibo.cn/status/1");
+  assert.equal(snapshot.assets[0].rawUrl, undefined);
 });

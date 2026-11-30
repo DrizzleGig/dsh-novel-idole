@@ -41,11 +41,18 @@ window.__ModuleLoader__.load({
         invoke("browserStatus", []),
         invoke("browserStop", []),
         invoke("collect", [param("options", obj)]),
+        invoke("startCollect", [param("options", obj)]),
+        invoke("startCollectBatch", [param("options", obj)]),
+        invoke("startWatchlistCheck", [param("options", obj)]),
         invoke("collectBatch", [param("options", obj)]),
         invoke("listJobs", [param("options", obj)]),
         invoke("jobStatus", [param("options", obj)]),
         invoke("cancelJob", [param("options", obj)]),
         invoke("listAssets", [param("options", obj)]),
+        invoke("listCandidates", [param("options", obj)]),
+        invoke("reviewCandidates", [param("options", obj)]),
+        invoke("searchIdentities", [param("options", obj)]),
+        invoke("confirmIdentity", [param("options", obj)]),
         invoke("getAsset", [param("options", obj)]),
         invoke("updateAsset", [param("options", obj)]),
         invoke("deleteAsset", [param("options", obj)]),
@@ -75,7 +82,7 @@ window.__ModuleLoader__.load({
       ],
     };
 
-    const VERSION = "0.1.0";
+    const VERSION = "0.2.0";
     const C = {
       bg: "var(--dsw-alias-bg-l0,#f7f6f2)",
       card: "var(--dsw-alias-bg-l1,#ffffff)",
@@ -247,12 +254,14 @@ window.__ModuleLoader__.load({
       const [subjects, setSubjects] = React.useState([]);
       const [cps, setCps] = React.useState([]);
       const [assets, setAssets] = React.useState([]);
+      const [candidates, setCandidates] = React.useState([]);
       const [claims, setClaims] = React.useState([]);
       const [events, setEvents] = React.useState([]);
       const [moments, setMoments] = React.useState([]);
       const [fanworks, setFanworks] = React.useState([]);
       const [fanStats, setFanStats] = React.useState(null);
       const [jobs, setJobs] = React.useState([]);
+      const [sources, setSources] = React.useState([]);
       const [brief, setBrief] = React.useState(null);
       const [selectedAsset, setSelectedAsset] = React.useState(null);
       const [tab, setTab] = React.useState("project");
@@ -260,8 +269,10 @@ window.__ModuleLoader__.load({
       const [assetQuery, setAssetQuery] = React.useState("");
       const [assetPlatform, setAssetPlatform] = React.useState("");
       const [assetClass, setAssetClass] = React.useState("");
+      const [assetView, setAssetView] = React.useState("library");
       const [showCreateProject, setShowCreateProject] = React.useState(false);
       const [showSubjectForm, setShowSubjectForm] = React.useState(false);
+      const [identityCandidates, setIdentityCandidates] = React.useState([]);
       const [showCpForm, setShowCpForm] = React.useState(false);
       const [checkResult, setCheckResult] = React.useState(null);
       const [exportResult, setExportResult] = React.useState(null);
@@ -275,11 +286,26 @@ window.__ModuleLoader__.load({
         event: { date: "", title: "", type: "interaction", evidence: "", status: "reported" },
         fanwork: { urls: "" },
         check: { text: "" },
-        settings: { maxPages: 3, maxAssetsPerRun: 60, minDelayMs: 2000, maxDelayMs: 4000 },
+        settings: {
+          maxPages: 3,
+          maxAssetsPerRun: 60,
+          minDelayMs: 2000,
+          maxDelayMs: 4000,
+          maxRuntimeMs: 300000,
+          maxRequestsPerRun: 80,
+          logDays: 14,
+          cacheDays: 7,
+          candidateDays: 14,
+          adultEnabled: false,
+          adultIntimacy: "blocked",
+          disclaimerAck: false,
+        },
       });
 
       const setFormPart = (key, patch) => setForm((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
       const flash = (message) => { setNotice(message); setTimeout(() => setNotice(""), 2800); };
+      const loadSeq = React.useRef(0);
+      const projectRef = React.useRef("");
 
       const run = async (fn, success = "") => {
         setBusy(true);
@@ -296,30 +322,56 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const loadAll = async (pid = projectId) => {
+      const loadAll = async (pid = projectRef.current) => {
+        const seq = ++loadSeq.current;
         const status = unwrap(await remote.status(sessionId));
+        if (seq !== loadSeq.current) return false;
         const nextPid = pid || status.project?.projectId || "";
         const selectedProject = (status.projects || []).find((item) => item.projectId === nextPid) || status.project || null;
+        const settings = status.settings || {};
+        setForm((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            maxPages: settings.limits?.maxPages ?? prev.settings.maxPages,
+            maxAssetsPerRun: settings.limits?.maxAssetsPerRun ?? prev.settings.maxAssetsPerRun,
+            minDelayMs: settings.limits?.minDelayMs ?? prev.settings.minDelayMs,
+            maxDelayMs: settings.limits?.maxDelayMs ?? prev.settings.maxDelayMs,
+            maxRuntimeMs: settings.limits?.maxRuntimeMs ?? prev.settings.maxRuntimeMs,
+            maxRequestsPerRun: settings.limits?.maxRequestsPerRun ?? prev.settings.maxRequestsPerRun,
+            logDays: settings.retention?.logDays ?? prev.settings.logDays,
+            cacheDays: settings.retention?.cacheDays ?? prev.settings.cacheDays,
+            candidateDays: settings.retention?.candidateDays ?? prev.settings.candidateDays,
+            adultEnabled: Boolean(settings.adult?.enabled),
+            adultIntimacy: settings.adult?.intimacy || "blocked",
+            disclaimerAck: Boolean(settings.disclaimerAckAt),
+          },
+        }));
+        projectRef.current = nextPid;
         setData({ ...status, project: selectedProject });
         setProjectId(nextPid);
         if (!nextPid) {
           setSubjects([]); setCps([]); setAssets([]); setClaims([]); setEvents([]); setMoments([]);
-          setFanworks([]); setFanStats(null); setJobs([]); setBrief(null);
+          setFanworks([]); setFanStats(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
           setPhase("ready");
-          return;
+          return true;
         }
-        const [subValue, cpValue, assetValue, claimValue, timelineValue, fanValue, jobValue] = await Promise.all([
+        const [subValue, cpValue, assetValue, candidateValue, claimValue, timelineValue, fanValue, jobValue, sourceValue] = await Promise.all([
           remote.listSubjects(sessionId, { projectId: nextPid }),
           remote.listCps(sessionId, { projectId: nextPid }),
           remote.listAssets(sessionId, { projectId: nextPid, limit: 500 }),
+          remote.listCandidates(sessionId, { projectId: nextPid }),
           remote.listClaims(sessionId, { projectId: nextPid }),
           remote.timeline(sessionId, { projectId: nextPid }),
           remote.listFanworks(sessionId, { projectId: nextPid }),
           remote.listJobs(sessionId, { projectId: nextPid }),
+          remote.listSources(sessionId, { projectId: nextPid }),
         ]);
+        if (seq !== loadSeq.current) return false;
         const loadedSubjects = unwrap(subValue).subjects || [];
         const loadedCps = unwrap(cpValue).cps || [];
         const loadedAssets = unwrap(assetValue).assets || [];
+        const loadedCandidates = unwrap(candidateValue).candidates || [];
         const loadedClaims = unwrap(claimValue).claims || [];
         const timeline = unwrap(timelineValue);
         const loadedEvents = timeline.events || [];
@@ -327,31 +379,37 @@ window.__ModuleLoader__.load({
         const fan = unwrap(fanValue);
         const loadedFanworks = fan.fanworks || [];
         const loadedJobs = unwrap(jobValue).jobs || [];
+        const loadedSources = unwrap(sourceValue).sources || [];
         setSubjects(loadedSubjects);
         setCps(loadedCps);
         setAssets(loadedAssets);
+        setCandidates(loadedCandidates);
         setClaims(loadedClaims);
         setEvents(loadedEvents);
         setMoments(loadedMoments);
         setFanworks(loadedFanworks);
         setFanStats(fan.stats || null);
         setJobs(loadedJobs);
+        setSources(loadedSources);
         let briefList = [];
         try {
           briefList = unwrap(await remote.listBriefs(sessionId, { projectId: nextPid })).briefs || [];
+          if (seq !== loadSeq.current) return false;
           if (briefList.length) {
             const latest = unwrap(await remote.getBrief(sessionId, { projectId: nextPid, briefId: briefList[0].briefId })).brief;
+            if (seq !== loadSeq.current) return false;
             setBrief(latest);
           } else {
             setBrief(null);
           }
         } catch {
-          setBrief(null);
+          if (seq === loadSeq.current) setBrief(null);
         }
         setData((prev) => prev ? {
           ...prev,
           counts: {
             assets: loadedAssets.length,
+            candidates: loadedCandidates.filter((item) => item.status === "pending" || item.status === "risk").length,
             staleAssets: loadedAssets.filter((item) => item.stale).length,
             pendingClaims: loadedClaims.filter((item) => item.review === "pending").length,
             conflicts: loadedClaims.filter((item) => item.conflict).length,
@@ -361,6 +419,7 @@ window.__ModuleLoader__.load({
           },
         } : prev);
         setPhase("ready");
+        return true;
       };
 
       React.useEffect(() => {
@@ -385,8 +444,22 @@ window.__ModuleLoader__.load({
         setTab("collect");
       };
 
-      const addSubject = async () => {
-        if (!form.subject.name.trim()) { setError("先填人物名。"); return; }
+      const findIdentities = async () => {
+        if (!form.subject.name.trim()) { setError("先填人物名再搜身份候选。"); return; }
+        const value = await run(async () => unwrap(await remote.searchIdentities(sessionId, { projectId, query: form.subject.name.trim() })));
+        setIdentityCandidates(value?.candidates || []);
+      };
+
+      const applyIdentity = (candidate) => {
+        setFormPart("subject", {
+          name: candidate.displayName || form.subject.name,
+          uid: candidate.uid || form.subject.uid,
+          url: candidate.url || form.subject.url,
+        });
+        setIdentityCandidates([]);
+      };
+
+      const addSubject = async () => {        if (!form.subject.name.trim()) { setError("先填人物名。"); return; }
         const alias = splitList(form.subject.aliases);
         const accounts = form.subject.uid.trim()
           ? [{ platform: "weibo", uid: form.subject.uid.trim(), url: form.subject.url.trim(), verified: false }]
@@ -425,46 +498,83 @@ window.__ModuleLoader__.load({
         await loadAll();
       };
 
+      const saveCurrentSource = async () => {
+        const target = form.collect.target.trim();
+        if (!target) { setError("先填采集目标，再保存为关注源。"); return; }
+        const kind = form.collect.platform === "weibo" ? (form.collect.kind === "post" ? "search" : form.collect.kind) : form.collect.kind;
+        const value = await run(async () => unwrap(await remote.saveSource(sessionId, {
+          projectId,
+          platform: form.collect.platform,
+          kind,
+          url: target,
+          title: target.slice(0, 80),
+        })), "已保存关注源");
+        if (value) await loadAll();
+      };
+
+      const checkSource = async (sourceId) => {
+        const value = await run(async () => unwrap(await remote.startWatchlistCheck(sessionId, { projectId, sourceIds: [sourceId] })));
+        if (!value) return;
+        flash(`已启动检查：${value.jobs?.length || 0} 个任务；完成后去候选审阅`);
+        await loadAll();
+      };
+
+      const cancelJob = async (jobId) => {
+        const value = await run(async () => unwrap(await remote.cancelJob(sessionId, { jobId })), "已请求取消");
+        if (value) await loadAll();
+      };
+
       const collect = async (override = {}) => {
+        if (busy) return;
+        const pid = projectRef.current;
         const cfg = { ...form.collect, ...override };
         if (!cfg.target.trim()) { setError("先填采集目标（关键词/UID/超话/链接）。"); return; }
-        const value = await run(async () => unwrap(await remote.collect(sessionId, {
-          projectId,
-          platform: cfg.platform,
-          kind: cfg.kind,
-          target: cfg.target.trim(),
-          type: cfg.type,
-          engine: cfg.engine,
-          pages: Number(cfg.pages) || 1,
-          limit: Number(cfg.limit) || 30,
-        })));
-        if (!value) return;
-        const job = value.job || {};
-        const summary = job.summary || `入库 ${value.assets?.length || 0} 条`;
-        if (job.status === "needs-login" || job.status === "rate-limited" || job.status === "failed") {
-          setError(job.error || summary);
-        } else {
-          flash(summary);
-        }
-        await loadAll();
-        if ((value.assets || []).length) {
-          const first = value.assets[0];
-          try {
-            const full = unwrap(await remote.getAsset(sessionId, { projectId, assetId: first.assetId }));
-            setSelectedAsset(full.asset);
-          } catch {
-            setSelectedAsset(first);
+        setBusy(true);
+        setError("");
+        try {
+          const started = unwrap(await remote.startCollect(sessionId, {
+            projectId,
+            platform: cfg.platform,
+            kind: cfg.kind,
+            target: cfg.target.trim(),
+            type: cfg.type,
+            engine: cfg.engine,
+            pages: Number(cfg.pages) || 1,
+            limit: Number(cfg.limit) || 30,
+          }));
+          flash(`任务已提交：${started.jobId}`);
+          let finalJob = null;
+          for (let i = 0; i < 180; i += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            const current = unwrap(await remote.jobStatus(sessionId, { jobId: started.jobId })).job;
+            setJobs((prev) => [current, ...prev.filter((item) => item.jobId !== current.jobId)].slice(0, 6));
+            if (["succeeded", "failed", "cancelled", "needs-login", "rate-limited", "blocked", "interrupted"].includes(current.status)) {
+              finalJob = current;
+              break;
+            }
           }
-          setTab("assets");
+          if (finalJob) {
+            const summary = finalJob.summary || finalJob.error || finalJob.status;
+            if (["failed", "needs-login", "rate-limited", "blocked", "interrupted"].includes(finalJob.status)) setError(summary);
+            else flash(summary);
+          }
+          if (projectRef.current !== pid) return;
+          await loadAll();
+          if (projectRef.current === pid && (finalJob?.candidateCount || 0) > 0) setTab("assets");
+        } catch (error) {
+          setError(String(error?.message ?? error));
+        } finally {
+          setBusy(false);
         }
       };
 
       const scanFanworks = async () => {
         const urls = splitList(form.fanwork.urls);
         if (urls.length !== 1) { setError("一次只支持一个 AO3/LOFTER 链接；多个请拆开扫描。"); return; }
-        const value = await run(async () => unwrap(await remote.scanFanworks(sessionId, { projectId, url: urls[0] })), "同人元数据已入库");
+        const value = await run(async () => unwrap(await remote.scanFanworks(sessionId, { projectId, url: urls[0] })), "");
         if (!value) return;
         if (value.errors?.length) setError(value.errors.map((item) => `${item.url}：${item.error}`).join("；"));
+        else flash(`已加入候选 ${value.candidates?.length || 0} 条；去「素材 → 候选」审阅`);
         await loadAll();
       };
 
@@ -540,6 +650,36 @@ window.__ModuleLoader__.load({
         setTab("prepare");
       };
 
+      const updateBriefSection = (sectionId, body) => {
+        setBrief((prev) => prev ? {
+          ...prev,
+          sections: (prev.sections || []).map((section) => section.id === sectionId ? { ...section, body } : section),
+        } : prev);
+      };
+
+      const saveBriefSections = async () => {
+        if (!brief) return;
+        const value = await run(async () => unwrap(await remote.saveBrief(sessionId, {
+          projectId,
+          briefId: brief.briefId,
+          title: brief.title,
+          expectedRevision: brief.revision,
+          sections: brief.sections,
+        })), "简报已保存");
+        if (value) setBrief(value.brief);
+      };
+
+      const keepOnlySourced = (sectionId) => {
+        setBrief((prev) => prev ? {
+          ...prev,
+          sections: (prev.sections || []).map((section) => {
+            if (section.id !== sectionId) return section;
+            const kept = String(section.body || "").split("\n").filter((line) => !line.trim() || line.startsWith("#") || line.includes("[[cite:"));
+            return { ...section, body: kept.join("\n"), edited: true };
+          }),
+        } : prev);
+      };
+
       const doExport = async (format) => {
         const value = await run(async () => unwrap(await remote.export(sessionId, { projectId, format })), "导出完成");
         if (value) setExportResult(value);
@@ -558,7 +698,19 @@ window.__ModuleLoader__.load({
             maxAssetsPerRun: Number(form.settings.maxAssetsPerRun) || 60,
             minDelayMs: Number(form.settings.minDelayMs) || 2000,
             maxDelayMs: Number(form.settings.maxDelayMs) || 4000,
+            maxRuntimeMs: Number(form.settings.maxRuntimeMs) || 300000,
+            maxRequestsPerRun: Number(form.settings.maxRequestsPerRun) || 80,
           },
+          retention: {
+            logDays: Number(form.settings.logDays) || 14,
+            cacheDays: Number(form.settings.cacheDays) || 7,
+            candidateDays: Number(form.settings.candidateDays) || 14,
+          },
+          adult: {
+            enabled: Boolean(form.settings.adultEnabled),
+            intimacy: form.settings.adultIntimacy === "allowed" ? "allowed" : "blocked",
+          },
+          disclaimerAckAt: form.settings.disclaimerAck ? new Date().toISOString() : "",
         })), "设置已保存");
         if (value) await loadAll();
       };
@@ -575,7 +727,22 @@ window.__ModuleLoader__.load({
       };
 
       const browserStop = async () => {
-        await run(async () => { unwrap(await remote.browserStop(sessionId)); }, "浏览器已关闭");
+        const value = await run(async () => unwrap(await remote.browserStop(sessionId)));
+        if (value?.stopped) flash("浏览器已关闭");
+        else if (value?.reason === "pid-mismatch") setError("未关闭：进程核验不匹配（PID 可能已被复用）。");
+        else if (value?.reason === "stale") flash("浏览器已经退出。");
+        await loadAll();
+      };
+
+      const reviewCandidate = async (candidateId, action) => {
+        const value = await run(async () => unwrap(await remote.reviewCandidates(sessionId, {
+          projectId,
+          candidateIds: [candidateId],
+          action,
+        })), action === "promote" ? "已入库" : action === "discard" ? "已丢弃" : "已标风险");
+        if (!value) return;
+        const result = value.results?.find((item) => item.candidateId === candidateId);
+        if (result?.error) setError(result.error);
         await loadAll();
       };
 
@@ -617,6 +784,7 @@ window.__ModuleLoader__.load({
       const renderStatusBar = () => h("div", { style: { ...S.row, gap: 4, marginBottom: 6 } },
         h("span", { style: { ...S.chip, background: browser.running ? "#e7f1ea" : "#f0f0ed", color: browser.running ? "#2f6b4a" : "#6b716a" } }, browser.running ? "浏览器已开" : "浏览器未开"),
         h("span", { style: { ...S.chip, background: C.soft, color: C.muted } }, `素材 ${counts.assets || 0}`),
+        h("span", { style: { ...S.chip, background: counts.candidates ? "#f8eee2" : C.soft, color: counts.candidates ? "#8a5a2f" : C.muted } }, `候选 ${counts.candidates || 0}`),
         h("span", { style: { ...S.chip, background: counts.pendingClaims ? "#f8eee2" : C.soft, color: counts.pendingClaims ? "#8a5a2f" : C.muted } }, `待审 ${counts.pendingClaims || 0}`),
         h("span", { style: { ...S.chip, background: C.soft, color: C.muted } }, `同人 ${counts.fanworks || 0}`),
         counts.staleAssets ? h("span", { style: { ...S.chip, background: "#fdf0ef", color: "#8a3f3a" } }, `失效 ${counts.staleAssets}`) : null,
@@ -678,6 +846,16 @@ window.__ModuleLoader__.load({
                 h(Field, { label: "类型" }, h("select", { style: S.input, value: form.subject.kind, onChange: (e) => setFormPart("subject", { kind: e.target.value }) }, h("option", { value: "person" }, "个人"), h("option", { value: "group" }, "团体"))),
               ),
               h(Field, { label: "别名（逗号/顿号分隔）" }, h("input", { style: S.input, value: form.subject.aliases, onChange: (e) => setFormPart("subject", { aliases: e.target.value }) })),
+              h("div", { style: { ...S.row, marginBottom: 6 } },
+                h(Button, { kind: "ghost", onClick: findIdentities, disabled: busy }, "搜索身份候选"),
+                h("span", { style: S.sub }, "从已入库作者/候选作者里找，不会自动确认。"),
+              ),
+              identityCandidates.length ? h("div", { style: { ...S.softCard, marginBottom: 6 } },
+                identityCandidates.map((candidate) => h("div", { key: candidate.candidateId, style: { ...S.row, justifyContent: "space-between", padding: "3px 0" } },
+                  h("span", null, `${candidate.displayName || "未命名"}${candidate.uid ? ` · uid ${candidate.uid}` : ""}`),
+                  h(Button, { kind: "ghost", onClick: () => applyIdentity(candidate) }, "用这个"),
+                )),
+              ) : null,
               h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 } },
                 h(Field, { label: "微博 UID" }, h("input", { style: S.input, value: form.subject.uid, placeholder: "数字 uid", onChange: (e) => setFormPart("subject", { uid: e.target.value }) })),
                 h(Field, { label: "主页链接" }, h("input", { style: S.input, value: form.subject.url, placeholder: "https://weibo.com/u/...", onChange: (e) => setFormPart("subject", { url: e.target.value }) })),
@@ -780,6 +958,16 @@ window.__ModuleLoader__.load({
           h(Field, { label: "或链接列表（每行一个，最多 10）" }, h("textarea", { style: S.textarea, value: form.manual.urls, onChange: (e) => setFormPart("manual", { urls: e.target.value }) })),
           h(Button, { onClick: ingestManual, disabled: busy }, "导入"),
         ),
+        h(Card, { title: "关注源", sub: "保存后可按 source 检查更新；只取游标之后的新内容，能力标 best-effort。",
+          actions: h(Button, { kind: "ghost", onClick: saveCurrentSource, disabled: busy }, "保存当前目标") },
+          sources.length ? sources.map((source) => h("div", { key: source.sourceId, style: { ...S.softCard, ...S.row, justifyContent: "space-between" } },
+            h("div", null,
+              h("div", { style: { fontWeight: 600 } }, source.title || source.url),
+              h("div", { style: S.sub }, `${PLATFORM_LABEL[source.platform] || source.platform} · ${source.kind} · 上次 ${shortTime(source.lastCapturedAt) || "未检查"}${source.lastStatus ? ` · ${source.lastStatus}` : ""}`),
+            ),
+            h(Button, { kind: "ghost", onClick: () => checkSource(source.sourceId), disabled: busy }, "检查更新"),
+          )) : h("div", { style: S.sub }, "还没有关注源。填好上面的采集目标后点「保存当前目标」。"),
+        ),
         h(Card, { title: "任务记录", sub: "最近 6 次采集。" },
           jobs.length ? jobs.map((job) => h("div", { key: job.jobId, style: S.softCard },
             h("div", { style: { ...S.row, justifyContent: "space-between" } },
@@ -788,11 +976,49 @@ window.__ModuleLoader__.load({
             ),
             h("div", { style: S.sub }, job.summary || job.target || ""),
             job.error ? h("div", { style: { ...S.sub, color: C.red } }, job.error) : null,
+            job.warnings?.length ? h("div", { style: { ...S.sub, color: C.amber } }, `提示：${job.warnings.map((item) => item.message || item.code).join("；")}`) : null,
+            ["queued", "running", "cancel-requested"].includes(job.status)
+              ? h(Button, { kind: "ghost", onClick: () => cancelJob(job.jobId) }, "取消任务")
+              : null,
           )) : h("div", { style: S.sub }, "还没有任务。"),
         ),
       );
 
+      const renderCandidates = () => {
+        const pending = candidates.filter((item) => item.status === "pending" || item.status === "risk").length;
+        return h("div", null,
+          h("div", { style: S.sub, marginBottom: 6 }, `候选 ${candidates.length} 条 · 待审 ${pending} 条；只有「入库」后才进正式素材/简报/导出。`),
+          candidates.length ? candidates.map((candidate) => {
+            const payload = candidate.payload || {};
+            const title = payload.title || payload.excerpt || payload.displayUrl || payload.url || candidate.candidateId;
+            return h("div", { key: candidate.candidateId, style: S.card },
+              h("div", { style: { ...S.row, justifyContent: "space-between" } },
+                h("div", { style: S.row },
+                  h("span", { style: { ...S.chip, background: C.soft, color: C.muted } }, candidate.kind === "fanwork" ? "同人" : (PLATFORM_LABEL[payload.platform] || payload.platform || "素材")),
+                  h("span", { style: { ...S.chip, background: candidate.status === "promoted" ? "#e7f1ea" : candidate.status === "discarded" ? "#f0f0ed" : "#f8eee2", color: candidate.status === "promoted" ? "#2f6b4a" : candidate.status === "discarded" ? "#6b716a" : "#8a5a2f" } }, candidate.status),
+                  candidate.duplicateOf ? h("span", { style: { ...S.chip, background: "#fdf0ef", color: "#8a3f3a" } }, "重复") : null,
+                ),
+                h("span", { style: S.sub }, shortTime(payload.publishedAt || payload.updatedAt || candidate.createdAt)),
+              ),
+              h("div", { style: { fontWeight: 600, marginTop: 3, fontSize: 12.5 } }, title),
+              h("div", { style: S.sub }, [payload.author?.name || payload.author || "", payload.displayUrl || payload.url || ""].filter(Boolean).join(" · ")),
+              h("div", { style: { ...S.row, marginTop: 6 } },
+                h(Button, { kind: "primary", disabled: candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "promote") }, "入库"),
+                h(Button, { kind: "ghost", disabled: candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "discard") }, "丢弃"),
+                h(Button, { kind: "ghost", disabled: candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "mark-risk") }, "标风险"),
+                candidate.promotedTo ? h("span", { style: { ...S.sub, color: C.green } }, `已入库：${candidate.promotedTo}`) : null,
+              ),
+            );
+          }) : h(Empty, { title: "还没有候选", desc: "去「采集」页跑一次采集；结果会先进入这里，确认后才入库。", action: h(Button, { onClick: () => setTab("collect") }, "去采集") }),
+        );
+      };
+
       const renderAssets = () => h("div", null,
+        h("div", { style: { ...S.row, marginBottom: 6 } },
+          h("button", { style: S.tab(assetView === "library"), onClick: () => setAssetView("library") }, `正式素材 ${assets.length}`),
+          h("button", { style: S.tab(assetView === "candidates"), onClick: () => setAssetView("candidates") }, `候选 ${candidates.filter((item) => item.status === "pending" || item.status === "risk").length}`),
+        ),
+        assetView === "candidates" ? renderCandidates() : h("div", null,
         h("div", { style: { ...S.row, marginBottom: 6 } },
           h("input", { style: { ...S.input, flex: "1 1 140px" }, placeholder: "搜素材…", value: assetQuery, onChange: (e) => setAssetQuery(e.target.value) }),
           h("select", { style: { ...S.input, width: 100 }, value: assetPlatform, onChange: (e) => setAssetPlatform(e.target.value) },
@@ -813,13 +1039,16 @@ window.__ModuleLoader__.load({
               selectedFull.stale ? h("span", { style: { ...S.chip, background: "#fdf0ef", color: "#8a3f3a" } }, "来源失效") : null,
             ),
             h("div", { style: { fontWeight: 600 } }, selectedFull.authorName || selectedFull.author?.name || "未知作者"),
-            h("div", { style: S.sub }, `${shortTime(selectedFull.publishedAt)} · ${selectedFull.url}`),
+            h("div", { style: S.sub }, `${shortTime(selectedFull.publishedAt)} · ${selectedFull.displayUrl || selectedFull.url}`),
             h("div", { style: { ...S.row, margin: "6px 0" } },
               Object.entries(TONE).map(([id]) => h(Button, { key: id, kind: selectedFull.classification === id ? "primary" : "normal", onClick: () => updateAsset(selectedFull.assetId, { classification: id }) }, TONE[id].label)),
             ),
             h("div", { style: S.pre }, selectedFull.text || selectedFull.excerpt || "（无正文）"),
             h("div", { style: { ...S.row, marginTop: 6 } },
-              h("a", { href: selectedFull.url, target: "_blank", rel: "noreferrer", style: S.link }, "打开原帖"),
+              h("a", { href: selectedFull.displayUrl || selectedFull.url, target: "_blank", rel: "noreferrer", style: S.link }, "打开原帖"),
+              selectedFull.rawUrl && selectedFull.rawUrl !== (selectedFull.displayUrl || selectedFull.url)
+                ? h("a", { href: selectedFull.rawUrl, target: "_blank", rel: "noreferrer", style: { ...S.link, color: C.muted } }, "原始链接（含追踪参数）")
+                : null,
               h(Button, { kind: "ghost", onClick: () => { setFormPart("claim", { evidence: selectedFull.assetId, statement: "" }); setArchiveTab("claims"); setTab("archive"); } }, "以此为证据写说法"),
               h(Button, { kind: "danger", onClick: () => deleteAsset(selectedFull.assetId) }, "删除"),
             ),
@@ -855,7 +1084,8 @@ window.__ModuleLoader__.load({
           )),
         ),
         !filteredAssets.length ? h(Empty, { title: "还没有素材", desc: "去「采集」页跑一次微博搜索，或手工导入。", action: h(Button, { onClick: () => setTab("collect") }, "去采集") }) : null,
-      );
+      ),
+    );
 
       const renderArchive = () => h("div", null,
         h("div", { style: { ...S.row, marginBottom: 6 } },
@@ -986,7 +1216,20 @@ window.__ModuleLoader__.load({
           actions: h(Button, { kind: "primary", onClick: generateBrief, disabled: busy }, busy ? "生成中…" : "生成简报") },
           brief ? h("div", null,
             brief.warnings?.length ? h("div", { style: S.error }, brief.warnings.join("；")) : null,
-            h("pre", { style: S.pre }, brief.markdown || ""),
+            brief.sections?.length ? h("div", null,
+              brief.sections.map((section) => h("div", { key: section.id, style: S.softCard },
+                h("div", { style: { ...S.row, justifyContent: "space-between" } },
+                  h("div", { style: { fontWeight: 600 } }, section.title || section.id),
+                  h("span", { style: S.sub }, `引用 ${section.citations?.length || 0} 条${section.edited ? " · 已改" : ""}`),
+                ),
+                h("textarea", { style: { ...S.textarea, minHeight: 70, marginTop: 4 }, value: section.body || "", onChange: (e) => updateBriefSection(section.id, e.target.value) }),
+                h("div", { style: { ...S.row, marginTop: 3 } },
+                  h(Button, { kind: "ghost", onClick: () => keepOnlySourced(section.id) }, "只保留有出处"),
+                ),
+              )),
+              h(Button, { kind: "primary", onClick: saveBriefSections, disabled: busy, style: { marginBottom: 6 } }, "保存分节编辑"),
+              h("div", { style: S.sub }, "正文里的 [[cite:assetId]] 是出处标记；导出时会渲染成来源链接。无出处句子只标记/过滤，不自动删素材。"),
+            ) : h("pre", { style: S.pre }, brief.markdown || ""),
             h("div", { style: { ...S.row, marginTop: 6 } },
               h(Button, { onClick: () => doExport("markdown") }, "导出 Markdown"),
               h(Button, { onClick: () => doExport("json") }, "导出 JSON"),
@@ -1005,14 +1248,34 @@ window.__ModuleLoader__.load({
             (checkResult.findings || []).map((item, index) => h("div", { key: index, style: { ...S.sub, marginTop: 4 } }, `[${item.severity}] ${item.message}`)),
           ) : null,
         ),
-        h(Card, { title: "限额", sub: "默认人工在环；调大之前先想清楚平台风控。" },
+        h(Card, { title: "限额与保留", sub: "默认人工在环；调大之前先想清楚平台风控。" },
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 } },
             h(Field, { label: "单轮最多页数" }, h("input", { style: S.input, type: "number", min: 1, max: 10, value: form.settings.maxPages, onChange: (e) => setFormPart("settings", { maxPages: e.target.value }) })),
             h(Field, { label: "单轮最多素材" }, h("input", { style: S.input, type: "number", min: 1, max: 300, value: form.settings.maxAssetsPerRun, onChange: (e) => setFormPart("settings", { maxAssetsPerRun: e.target.value }) })),
             h(Field, { label: "最小间隔 ms" }, h("input", { style: S.input, type: "number", min: 1500, value: form.settings.minDelayMs, onChange: (e) => setFormPart("settings", { minDelayMs: e.target.value }) })),
             h(Field, { label: "最大间隔 ms" }, h("input", { style: S.input, type: "number", min: 2000, value: form.settings.maxDelayMs, onChange: (e) => setFormPart("settings", { maxDelayMs: e.target.value }) })),
+            h(Field, { label: "单轮最长毫秒" }, h("input", { style: S.input, type: "number", min: 30000, max: 900000, value: form.settings.maxRuntimeMs, onChange: (e) => setFormPart("settings", { maxRuntimeMs: e.target.value }) })),
+            h(Field, { label: "单轮最多请求" }, h("input", { style: S.input, type: "number", min: 5, max: 300, value: form.settings.maxRequestsPerRun, onChange: (e) => setFormPart("settings", { maxRequestsPerRun: e.target.value }) })),
+            h(Field, { label: "日志保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.logDays, onChange: (e) => setFormPart("settings", { logDays: e.target.value }) })),
+            h(Field, { label: "缓存保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.cacheDays, onChange: (e) => setFormPart("settings", { cacheDays: e.target.value }) })),
+            h(Field, { label: "候选保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.candidateDays, onChange: (e) => setFormPart("settings", { candidateDays: e.target.value }) })),
           ),
-          h(Button, { kind: "primary", onClick: saveSettings, disabled: busy }, "保存限额"),
+          h("div", { style: { ...S.softCard, marginTop: 6 } },
+            h("label", { style: { ...S.row, cursor: "pointer" } },
+              h("input", { type: "checkbox", checked: Boolean(form.settings.adultEnabled), onChange: (e) => setFormPart("settings", { adultEnabled: e.target.checked }) }),
+              h("span", null, "成人闸门（默认关闭）"),
+            ),
+            h("div", { style: { ...S.sub, marginTop: 2 } }, "真人亲密内容默认禁止；开启前请确认成年/架空/声明。" ),
+            form.settings.adultEnabled ? h(Field, { label: "亲密内容策略" }, h("select", { style: S.input, value: form.settings.adultIntimacy, onChange: (e) => setFormPart("settings", { adultIntimacy: e.target.value }) },
+              h("option", { value: "blocked" }, "禁止"),
+              h("option", { value: "allowed" }, "允许（交 adult 分级）"),
+            )) : null,
+          ),
+          h("label", { style: { ...S.row, marginTop: 8, cursor: "pointer" } },
+            h("input", { type: "checkbox", checked: Boolean(form.settings.disclaimerAck), onChange: (e) => setFormPart("settings", { disclaimerAck: e.target.checked }) }),
+            h("span", { style: S.sub }, "我已阅读并同意免责声明：仅整理公开资料，用于虚构二创。"),
+          ),
+          h(Button, { kind: "primary", onClick: saveSettings, disabled: busy, style: { marginTop: 6 } }, "保存设置"),
           h("div", { style: { ...S.sub, marginTop: 6 } }, "设置只影响本插件；不会改变 DSH 或其它插件的限额。"),
         ),
       );

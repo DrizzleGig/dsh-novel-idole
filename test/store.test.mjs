@@ -84,6 +84,40 @@ test("putAssets dedupes and deleteAsset marks claims stale", async () => {
   }
 });
 
+test("rawUrl stays local; list and detail expose displayUrl only", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "URL 测试" });
+    const dirty = normalizeAsset({
+      projectId: project.projectId,
+      platform: "weibo",
+      url: "https://m.weibo.cn/status/ABC?token=secret&utm_source=x",
+      platformId: "ABC",
+      text: "公开内容",
+    });
+    assert.equal(dirty.url, "https://m.weibo.cn/status/ABC");
+    assert.equal(dirty.displayUrl, "https://m.weibo.cn/status/ABC");
+    assert.match(dirty.rawUrl, /token=secret/);
+
+    const stored = await store.putAssets(project.projectId, [dirty]);
+    const listed = (await store.listAssets(project.projectId))[0];
+    assert.equal(listed.url, "https://m.weibo.cn/status/ABC");
+    assert.equal(listed.rawUrl, undefined);
+    assert.doesNotMatch(JSON.stringify(listed), /token=secret/);
+
+    const detail = await store.getAsset(project.projectId, stored.added[0].assetId);
+    assert.equal(detail.url, "https://m.weibo.cn/status/ABC");
+    assert.match(detail.rawUrl, /token=secret/);
+
+    const sameText = await store.putAssets(project.projectId, [
+      { ...dirty, platformId: "XYZ", url: "https://m.weibo.cn/status/XYZ", displayUrl: "https://m.weibo.cn/status/XYZ", rawUrl: "https://m.weibo.cn/status/XYZ" },
+    ]);
+    assert.equal(sameText.added.length, 1, "same text but different platform id must not be hash-deduped");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("events, fanworks and briefs persist", async () => {
   const { dir, store } = await tempStore();
   try {
@@ -94,6 +128,43 @@ test("events, fanworks and briefs persist", async () => {
     assert.equal((await store.listEvents(project.projectId)).length, 1);
     assert.equal((await store.listFanworks(project.projectId)).length, 1);
     assert.equal((await store.listBriefs(project.projectId)).length, 1);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("paginated assets are stable across insert and filter changes are rejected", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "分页" });
+    const incoming = Array.from({ length: 130 }, (_, index) => asset(project.projectId, `P${index}`, `第 ${index} 条`));
+    await store.putAssets(project.projectId, incoming);
+
+    const seen = new Set();
+    let cursor = "";
+    let pages = 0;
+    while (true) {
+      const page = await store.listAssetsPage(project.projectId, { limit: 50, cursor });
+      assert.ok(page.assets.length <= 50);
+      for (const item of page.assets) {
+        assert.equal(seen.has(item.assetId), false, "duplicate asset across pages");
+        seen.add(item.assetId);
+      }
+      pages += 1;
+      if (!page.hasMore) break;
+      cursor = page.nextCursor;
+      if (pages === 1) {
+        await store.putAssets(project.projectId, [asset(project.projectId, "LATE", "后插入")]);
+      }
+      assert.ok(pages < 10);
+    }
+    assert.equal(seen.size, 130);
+    assert.equal(pages, 3);
+
+    await assert.rejects(
+      () => store.listAssetsPage(project.projectId, { limit: 10, cursor, platform: "weibo" }),
+      (error) => error.code === "page-cursor-invalid",
+    );
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

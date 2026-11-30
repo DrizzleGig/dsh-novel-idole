@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { stripHtml, excerpt, hashText, extractTopics, extractMentions } from "../lib/core/text.mjs";
 import { parseWeiboTime, dateOnly } from "../lib/core/time.mjs";
-import { canonicalizeUrl, detectPlatform, weiboIdFromUrl, supertopicIdFromUrl, weiboUidFromUrl, assertPublicHttpUrl } from "../lib/core/url.mjs";
+import { canonicalizeUrl, detectPlatform, displayUrlFor, displayUrlOf, weiboIdFromUrl, supertopicIdFromUrl, weiboUidFromUrl, assertPublicHttpUrl } from "../lib/core/url.mjs";
 
 test("stripHtml removes markup and decodes entities", () => {
   const value = stripHtml("<p>你好 &amp; 世界</p><br><a href='#'>@某人</a><script>x</script>");
@@ -38,6 +38,30 @@ test("canonicalizeUrl drops tracking params and hashes", () => {
     canonicalizeUrl("https://m.weibo.cn/status/ABC?from=page&utm_source=x#comment"),
     "https://m.weibo.cn/status/ABC",
   );
+  assert.equal(
+    canonicalizeUrl("https://www.bilibili.com/video/BV1xx?p=2&vd_source=abc"),
+    "https://www.bilibili.com/video/BV1xx?p=2",
+  );
+  assert.equal(
+    canonicalizeUrl("https://archiveofourown.org/works/123?view_adult=true&token=secret"),
+    "https://archiveofourown.org/works/123",
+  );
+});
+
+test("displayUrlFor strips secrets and rejects non-http(s)", () => {
+  assert.equal(
+    displayUrlFor("https://example.test/a?token=secret&utm_source=x&id=7"),
+    "https://example.test/a?id=7",
+  );
+  assert.equal(displayUrlFor("file:///C:/secret"), "");
+  assert.equal(displayUrlFor("manual://x"), "");
+  assert.equal(displayUrlFor("not a url"), "");
+});
+
+test("displayUrlOf handles old asset shape and never returns rawUrl", () => {
+  assert.equal(displayUrlOf({ url: "https://m.weibo.cn/status/ABC?token=secret" }), "https://m.weibo.cn/status/ABC");
+  assert.equal(displayUrlOf({ url: "https://x.test/a?auth=1", displayUrl: "https://x.test/a" }), "https://x.test/a");
+  assert.equal(displayUrlOf(null), "");
 });
 
 test("detectPlatform and id extractors", () => {
@@ -52,6 +76,10 @@ test("detectPlatform and id extractors", () => {
 test("assertPublicHttpUrl blocks localhost/private/file", () => {
   assert.throws(() => assertPublicHttpUrl("http://127.0.0.1/x"), /内网/);
   assert.throws(() => assertPublicHttpUrl("http://localhost/x"), /本机|内网/);
+  assert.throws(() => assertPublicHttpUrl("http://[::1]/x"), /内网/);
+  assert.throws(() => assertPublicHttpUrl("http://169.254.169.254/latest/meta-data"), /内网/);
+  assert.throws(() => assertPublicHttpUrl("http://0.0.0.0/x"), /内网/);
   assert.throws(() => assertPublicHttpUrl("file:///C:/x"), /http/);
+  assert.throws(() => assertPublicHttpUrl("https://user:pass@example.com/x"), /账号密码/);
   assert.equal(assertPublicHttpUrl("https://m.weibo.cn/status/ABC").hostname, "m.weibo.cn");
 });

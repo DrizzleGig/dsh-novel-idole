@@ -282,6 +282,69 @@ const tools = [
     }),
   },
   {
+    name: "idole_start_collect",
+    description: "后台启动一次采集：先持久化 queued Job 并立即返回 jobId；用 idole_job_status 轮询，用 idole_cancel_job 取消。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        platform: { type: "string" },
+        kind: { type: "string" },
+        target: { type: "string" },
+        type: { type: "string" },
+        engine: { type: "string" },
+        pages: { type: "number" },
+        limit: { type: "number" },
+      },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.startCollect(args);
+    }),
+  },
+  {
+    name: "idole_start_watchlist_check",
+    description: "对已启用的关注源启动增量检查（每次最多 6 个，顺序启动后台 Job）；只取游标之后的新内容。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, sourceIds: { type: "array", items: { type: "string" } } },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.startWatchlistCheck(args);
+    }),
+  },
+  {
+    name: "idole_start_collect_batch",
+    description: "后台启动受控批量采集（最多 6 个任务，顺序启动）；每个任务返回 jobId，进度用 idole_job_status。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        tasks: { type: "array", items: { type: "object" } },
+        intervalMs: { type: "number" },
+      },
+      required: ["dir", "projectId", "tasks"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.startCollectBatch(args);
+    }),
+  },
+  {
     name: "idole_collect",
     description: "单目标采集：微博搜索/主页/超话/帖子/评论，B 站搜索/视频，全网搜索/单 URL，AO3/LOFTER 单链接。默认人工在环、低频限量。",
     parameters: {
@@ -389,6 +452,7 @@ const tools = [
         tag: { type: "string" },
         query: { type: "string" },
         limit: { type: "number" },
+        cursor: { type: "string" },
       },
       required: ["dir", "projectId"],
       additionalProperties: false,
@@ -398,6 +462,50 @@ const tools = [
       const dir = await requireDir(args, exec);
       const service = await serviceFor(dir, exec);
       return service.listAssets(args);
+    }),
+  },
+  {
+    name: "idole_list_candidates",
+    description: "列出采集候选（可按 pending/risk/duplicate/promoted/discarded 与 asset/fanwork 过滤）。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        status: { type: "string" },
+        kind: { type: "string" },
+        limit: { type: "number" },
+      },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listCandidates(args);
+    }),
+  },
+  {
+    name: "idole_review_candidates",
+    description: "批量审阅候选：promote 入库、discard 丢弃、mark-risk 标风险；逐条返回结果。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        candidateIds: { type: "array", items: { type: "string" } },
+        action: { type: "string", enum: ["promote", "discard", "mark-risk"] },
+        reason: { type: "string" },
+      },
+      required: ["dir", "projectId", "candidateIds", "action"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.reviewCandidates(args);
     }),
   },
   {
@@ -444,6 +552,45 @@ const tools = [
       const dir = await requireDir(args, exec);
       const service = await serviceFor(dir, exec);
       return service.deleteAsset(args);
+    }),
+  },
+  {
+    name: "idole_search_identities",
+    description: "按名字从已入库素材作者/候选作者/已有人物中找身份候选；只建议，不确认、不改档案。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, query: { type: "string" }, platform: { type: "string" } },
+      required: ["dir", "projectId", "query"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.searchIdentities(args);
+    }),
+  },
+  {
+    name: "idole_confirm_identity",
+    description: "确认一个公开账号映射到人物；同平台账号已被其它人物占用时拒绝（不自动合并）。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        subjectId: { type: "string" },
+        platform: { type: "string" },
+        uid: { type: "string" },
+        url: { type: "string" },
+      },
+      required: ["dir", "projectId", "subjectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.confirmIdentity(args);
     }),
   },
   {

@@ -43,6 +43,23 @@ test("parseLofterHtml extracts tags", () => {
   assert.ok(work.tags.includes("标签A"));
 });
 
+test("parseLofterHtml keeps nested post content and stops at the matching div", () => {
+  const html = `
+    <div class="header">头部</div>
+    <div class="post-content post">
+      <div class="inner"><p>第一段</p></div>
+      <div class="outer"><span>第二段</span><div>第三段</div></div>
+      尾部
+    </div>
+    <div class="outside">不该出现</div>`;
+  const work = parseLofterHtml(html, "https://x.lofter.com/post/2");
+  assert.match(work.excerpt, /第一段/);
+  assert.match(work.excerpt, /第二段/);
+  assert.match(work.excerpt, /第三段/);
+  assert.match(work.excerpt, /尾部/);
+  assert.doesNotMatch(work.excerpt, /不该出现/);
+});
+
 test("fanworkStats counts tags and recency", () => {
   const stats = fanworkStats([
     { tags: ["AU", "HE"], status: "complete", capturedAt: new Date().toISOString() },

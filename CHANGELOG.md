@@ -1,5 +1,53 @@
 # CHANGELOG
 
+## 0.2.0（2026-11-30）
+
+功能升级：采集改为「候选审阅」，长任务后台化，增加 schema v2/迁移/分页/设置，身份候选与简报分节编辑。0.1.1 的安全修复全部包含在本版。
+
+### 新增
+
+- **候选审阅**：采集/同人链接先入 `candidates/`，`pending/risk/duplicate/promoted/discarded` 五态；批量 `promote/discard/mark-risk`；promote 两阶段幂等，正式记录带 `sourceCandidateId`；候选不入简报/导出。
+- **后台 Job**：`idole_start_collect` / `idole_start_collect_batch` 先持久化 queued 并立即返回，`jobStatus` 轮询、`cancelJob` 取消；启动时把旧 `queued/running/cancel-requested` 标 `interrupted`；job 增加 warnings/candidateCount。
+- **Watchlist**：`sources` cursor 版本化（`position.publishedAt`/`strategy`/`confidence`）；`startWatchlistCheck` 按启用的 source 启动检查，成功后 CAS 推进，失败/取消不推进；「只看新增」按水位过滤。
+- **身份消歧**：`searchIdentities` 从已有人物/素材作者/候选作者找候选，`confirmIdentity` 校验同平台账号冲突（`IDENTITY_CONFLICT`），不自动合并。
+- **简报编辑**：sections 带 `revision`；正文用 `[[cite:assetId]]` 标记出处，`saveBrief` 校验素材存在/归属/失效，`expectedRevision` 防覆盖；保存时重建 Markdown。
+- **schema v2**：`meta.json` 唯一版本来源；v1→v2 迁移（asset raw/display、source cursor、brief sections、settings、分段索引），迁移前备份 + journal + staging；高版本 fail-closed。
+- **分页**：`listAssets` 支持 cursor，按不可变 `indexedAt` 排序，snapshot/filterHash 防串页；`counts` 不再截断 1000。
+- **设置完整 UI**：maxRuntime/maxRequests、日志/缓存/候选保留期、成人闸门、免责声明确认。
+
+### 行为变更
+
+- `idole_collect`/`idole_collect_batch` 不再直接写素材，结果只进候选；响应 `assets` 为空、新增 `candidates`。
+- `sources[].cursor` 从字符串改为对象；旧字符串迁移为 `legacy-opaque`。
+- 素材/候选列表按入库时间分页；UI 仍展示发布日期。
+- 0.1.0 数据首次加载会迁移到 schema v2；迁移前自动备份到 `.dsh-novel-idole/backups/`。
+
+### 验证
+
+- 67/67 单测通过；`npm run check`（测试 + 契约自检）通过；契约 53 descriptors。
+- `npm pack --dry-run`：41 文件 / 94.4 kB。
+- 真实登录/真实站点长测仍后置；相关结论按单测/模拟。
+
+## 0.1.1（2026-11-30）
+
+补丁版：加固安全与契约，不迁移数据、不改 UI 结构。
+
+### 修复
+
+- **契约自检**：新增 `scripts/check-remote-contract.mjs`，扫描 `client.js` 实际 `remote.*` 调用，核对 descriptor、`lib/remote.js` 实现与 service 方法；`bindRemoteMethods` 遇到缺失实现改为启动即报错。新增 `npm run check:contract`，`npm run check` 会跑测试 + 自检。
+- **URL 分离**：素材新增 `rawUrl`（本地回查）与 `displayUrl`（UI/简报/导出）；列表/详情/导出/Markdown/kit/snapshot 统一只输出清洗后的 URL；旧数据读取时也会清洗。微博/B 站/AO3/LOFTER 按平台保留内容定位参数，剔除 token/auth/signature/追踪参数。
+- **侧栏竞态**：`loadAll` 增加请求序号 + 项目引用；旧响应返回后直接丢弃；采集/详情跨项目切换时不再覆盖新状态。
+- **浏览器 stop**：终止前核验 PID 的进程映像、`--user-data-dir` 与 `--remote-debugging-port`；PID 被复用或命令行不匹配时拒绝终止并保留 session。
+- **LOFTER 解析**：用配对 `div` 扫描替代首个 `</div>` 截断，嵌套正文不再提前结束。
+- **B 站字幕**：无字幕/缺 URL/接口失败/文件失败/空文本分别返回 warning code，写入 job warnings 并在侧栏显示；视频元数据仍保留。
+- **跨实例取消**：补两个 service 实例共享取消信号的测试。
+- **轻量 SSRF**：导航前解析并拒绝私网/回环/链路本地/metadata；导航后校验最终 URL 必须为 HTTP(S)，并事后检查重定向链每一跳；不做 DNS pinning/连接级拦截。
+
+### 验证
+
+- 57/57 单测通过；`npm run check`（测试 + 契约自检）通过；`npm pack --dry-run` 36 文件 / 77.5 kB。
+- 本轮未做真实登录/真实站点长测；相关结论仍按模拟/单测。
+
 ## 0.1.0（2026-11-29）
 
 首个可用版本：明星 / CP 二创资料工作台。

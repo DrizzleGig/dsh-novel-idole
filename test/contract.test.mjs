@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESCRIPTORS } from "../lib/remote-contract.js";
+import { auditContract } from "../scripts/check-remote-contract.mjs";
 import { tools } from "../index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,18 @@ test("client mirrors every remote descriptor", () => {
       `client.js missing invoke("${descriptor.method}")`,
     );
   }
+});
+
+test("client calls resolve to descriptors and Host implementations", () => {
+  const result = auditContract();
+  assert.deepEqual(result.missingDescriptor, []);
+  assert.deepEqual(result.missingRemote, []);
+  assert.deepEqual(result.missingService, []);
+  assert.deepEqual(result.mirrorMissing, []);
+  assert.deepEqual(result.mirrorExtra, []);
+  assert.deepEqual(result.duplicateDescriptors, []);
+  assert.ok(result.counts.clientCalls >= 30);
+  assert.equal(result.counts.descriptors, DESCRIPTORS.length);
 });
 
 test("host tools are unique and well formed", () => {

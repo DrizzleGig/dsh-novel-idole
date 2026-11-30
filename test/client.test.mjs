@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 let captured = null;
 globalThis.window = {
@@ -60,4 +63,13 @@ test("client module registers a factory and tab", async () => {
   assert.equal(registeredTab?.title(), "偶像");
   assert.equal(registeredBody?.options?.key, "dsh-novel-idole");
   assert.equal(typeof registeredBody?.component, "function");
+});
+
+test("client has a load generation guard for project switches", async () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = await fs.readFile(path.join(here, "..", "client.js"), "utf8");
+  assert.match(source, /loadSeq\.current/);
+  assert.match(source, /projectRef\.current/);
+  assert.match(source, /seq !== loadSeq\.current/);
+  assert.match(source, /projectRef\.current !== pid/);
 });

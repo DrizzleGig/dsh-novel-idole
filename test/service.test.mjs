@@ -76,3 +76,127 @@ test("status selects existing project", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("brief sections validate citations and revisions", async () => {
+  const { dir, service } = await tempService();
+  try {
+    const created = await service.createProject({ title: "简报校验", type: "solo" });
+    const projectId = created.project.projectId;
+    const ingested = await service.ingestManual({ projectId, text: "官方宣布合作。", url: "https://example.test/a" });
+    const assetId = ingested.assets[0].assetId;
+    const generated = await service.brief({ projectId });
+    const sections = generated.brief.sections.map((section) => ({
+      ...section,
+      body: section.id === "overview" ? `${section.body}\n\n补充 [[cite:${assetId}]]` : section.body,
+    }));
+    const saved = await service.saveBrief({ projectId, sections, title: "改写简报" });
+    assert.match(saved.brief.markdown, /来源/);
+    assert.doesNotMatch(saved.brief.markdown, /\[\[cite:/);
+    assert.equal(saved.brief.revision, 1);
+
+    await assert.rejects(
+      () => service.saveBrief({ projectId, sections: [{ id: "x", title: "X", body: "[[cite:a_missing]]", citations: [] }] }),
+      (error) => error.code === "brief-citation-invalid",
+    );
+    await assert.rejects(
+      () => service.saveBrief({ projectId, briefId: saved.brief.briefId, expectedRevision: 0, sections: saved.brief.sections }),
+      (error) => error.code === "conflict",
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("identity search and confirmation refuse duplicate accounts", async () => {
+  const { dir, service } = await tempService();
+  try {
+    const created = await service.createProject({ title: "身份", type: "solo" });
+    const projectId = created.project.projectId;
+    const first = await service.saveSubject({ projectId, name: "甲", kind: "person" });
+    const second = await service.saveSubject({ projectId, name: "乙", kind: "person" });
+    const found = await service.searchIdentities({ projectId, query: "甲" });
+    assert.ok(found.candidates.some((item) => item.displayName === "甲"));
+    const confirmed = await service.confirmIdentity({ projectId, subjectId: first.subject.subjectId, platform: "weibo", uid: "123" });
+    assert.equal(confirmed.subject.accounts[0].uid, "123");
+    await assert.rejects(
+      () => service.confirmIdentity({ projectId, subjectId: second.subject.subjectId, platform: "weibo", uid: "123" }),
+      (error) => error.code === "identity-conflict",
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("startCollect returns immediately and persists a job", async () => {
+  const { dir, service } = await tempService();
+  try {
+    const created = await service.createProject({ title: "后台任务", type: "solo" });
+    const started = await service.startCollect({
+      projectId: created.project.projectId,
+      platform: "not-a-platform",
+      kind: "search",
+      target: "x",
+    });
+    assert.match(started.jobId, /^j_/);
+    assert.equal(started.status, "queued");
+
+    let job = null;
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      job = (await service.jobStatus({ jobId: started.jobId })).job;
+      if (["failed", "interrupted", "succeeded"].includes(job.status)) break;
+    }
+    assert.equal(job.status, "failed");
+    assert.match(job.error, /不支持的采集平台/);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("active job without a runner is marked interrupted", async () => {
+  const { dir, store, service } = await tempService();
+  try {
+    const created = await service.createProject({ title: "中断", type: "solo" });
+    await store.saveJob({
+      jobId: "j_stale_running",
+      projectId: created.project.projectId,
+      platform: "weibo",
+      kind: "search",
+      status: "running",
+      startedAt: new Date().toISOString(),
+    });
+    const listed = await service.listJobs({ projectId: created.project.projectId });
+    assert.equal(listed.jobs[0].status, "interrupted");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("cancel signal is shared across service instances", async () => {
+  const { dir, store, service } = await tempService();
+  try {
+    const created = await service.createProject({ title: "取消测试", type: "solo" });
+    const jobId = "j_test_cancel";
+    await store.saveJob({
+      jobId,
+      projectId: created.project.projectId,
+      platform: "weibo",
+      kind: "search",
+      target: "x",
+      status: "running",
+      startedAt: new Date().toISOString(),
+    });
+    const signal = { cancelled: false };
+    service.cancelled.set(jobId, signal);
+
+    const secondStore = new IdoleStore(dir);
+    await secondStore.init();
+    const second = new IdoleService({ store: secondStore });
+    const result = await second.cancelJob({ jobId });
+
+    assert.equal(signal.cancelled, true);
+    assert.equal(result.job.status, "cancel-requested");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
