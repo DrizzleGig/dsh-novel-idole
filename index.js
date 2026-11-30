@@ -786,7 +786,7 @@ const tools = [
   },
   {
     name: "idole_save_brief",
-    description: "保存 Agent 改写后的写前简报（Markdown + 分节 + 引用）。",
+    description: "保存 Agent 改写后的写前简报：可传 sections（推荐，带 [[cite:assetId]]）或旧 markdown；expectedRevision 防覆盖。",
     parameters: {
       type: "object",
       properties: {
@@ -799,8 +799,9 @@ const tools = [
         citations: { type: "array", items: { type: "object", additionalProperties: true } },
         warnings: { type: "array", items: { type: "string" } },
         model: { type: "string" },
+        expectedRevision: { type: "number" },
       },
-      required: ["dir", "projectId", "markdown"],
+      required: ["dir", "projectId"],
       additionalProperties: false,
     },
     output,

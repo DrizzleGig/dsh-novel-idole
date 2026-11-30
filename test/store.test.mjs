@@ -107,7 +107,8 @@ test("rawUrl stays local; list and detail expose displayUrl only", async () => {
 
     const detail = await store.getAsset(project.projectId, stored.added[0].assetId);
     assert.equal(detail.url, "https://m.weibo.cn/status/ABC");
-    assert.match(detail.rawUrl, /token=secret/);
+    assert.equal(detail.rawUrl, undefined);
+    assert.doesNotMatch(JSON.stringify(detail), /token=secret/);
 
     const sameText = await store.putAssets(project.projectId, [
       { ...dirty, platformId: "XYZ", url: "https://m.weibo.cn/status/XYZ", displayUrl: "https://m.weibo.cn/status/XYZ", rawUrl: "https://m.weibo.cn/status/XYZ" },
@@ -128,6 +129,24 @@ test("events, fanworks and briefs persist", async () => {
     assert.equal((await store.listEvents(project.projectId)).length, 1);
     assert.equal((await store.listFanworks(project.projectId)).length, 1);
     assert.equal((await store.listBriefs(project.projectId)).length, 1);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("two store instances do not lose index entries", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "并发" });
+    const second = new IdoleStore(dir);
+    await second.init();
+    await Promise.all([
+      store.putAssets(project.projectId, [asset(project.projectId, "C1", "并发一")]),
+      second.putAssets(project.projectId, [asset(project.projectId, "C2", "并发二")]),
+      store.putAssets(project.projectId, [asset(project.projectId, "C3", "并发三")]),
+    ]);
+    const list = await store.listAssets(project.projectId, { limit: 100 });
+    assert.equal(list.length, 3);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

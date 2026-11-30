@@ -54,4 +54,16 @@ test("exports never carry raw URL secrets", () => {
   assert.doesNotMatch(JSON.stringify(snapshot), /token=secret/);
   assert.equal(snapshot.assets[0].url, "https://m.weibo.cn/status/1");
   assert.equal(snapshot.assets[0].rawUrl, undefined);
+
+  const snapshotWithBrief = buildSnapshot({
+    project,
+    subjects,
+    cps,
+    assets: [],
+    claims: [],
+    events: [],
+    fanworks: [],
+    brief: { markdown: "旧简报 https://m.weibo.cn/status/1?token=secret", sections: [], citations: [] },
+  });
+  assert.doesNotMatch(JSON.stringify(snapshotWithBrief), /token=secret/);
 });

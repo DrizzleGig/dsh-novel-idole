@@ -24,8 +24,8 @@
 
 ### 验证
 
-- 67/67 单测通过；`npm run check`（测试 + 契约自检）通过；契约 53 descriptors。
-- `npm pack --dry-run`：41 文件 / 94.4 kB。
+- 69/69 单测通过；`npm run check`（测试 + 契约自检）通过；契约 53 descriptors。
+- `npm pack --dry-run`：42 文件 / 95.8 kB。
 - 真实登录/真实站点长测仍后置；相关结论按单测/模拟。
 
 ## 0.1.1（2026-11-30）

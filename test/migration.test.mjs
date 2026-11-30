@@ -78,3 +78,22 @@ test("higher schema version fails closed", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("corrupt source JSON aborts migration instead of overwriting it", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "坏源" });
+    const projectId = project.projectId;
+    await fs.rm(path.join(dir, ".dsh-novel-idole", "meta.json"), { force: true });
+    const sourceFile = path.join(dir, ".dsh-novel-idole", "projects", projectId, "sources.json");
+    await fs.writeFile(sourceFile, "{not-json", "utf8");
+
+    const next = new IdoleStore(dir);
+    await assert.rejects(() => next.init(), (error) => error.code === "migration-failed");
+    const meta = await next.readJson("meta.json", null).catch(() => null);
+    assert.equal(meta, null);
+    assert.equal(await fs.readFile(sourceFile, "utf8"), "{not-json");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

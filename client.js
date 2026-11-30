@@ -306,6 +306,7 @@ window.__ModuleLoader__.load({
       const flash = (message) => { setNotice(message); setTimeout(() => setNotice(""), 2800); };
       const loadSeq = React.useRef(0);
       const projectRef = React.useRef("");
+      const briefDirtyRef = React.useRef(false);
 
       const run = async (fn, success = "") => {
         setBusy(true);
@@ -398,7 +399,7 @@ window.__ModuleLoader__.load({
           if (briefList.length) {
             const latest = unwrap(await remote.getBrief(sessionId, { projectId: nextPid, briefId: briefList[0].briefId })).brief;
             if (seq !== loadSeq.current) return false;
-            setBrief(latest);
+            if (!briefDirtyRef.current) setBrief(latest);
           } else {
             setBrief(null);
           }
@@ -547,18 +548,19 @@ window.__ModuleLoader__.load({
           for (let i = 0; i < 180; i += 1) {
             await new Promise((resolve) => setTimeout(resolve, 1000));
             const current = unwrap(await remote.jobStatus(sessionId, { jobId: started.jobId })).job;
+            if (projectRef.current !== pid) break;
             setJobs((prev) => [current, ...prev.filter((item) => item.jobId !== current.jobId)].slice(0, 6));
             if (["succeeded", "failed", "cancelled", "needs-login", "rate-limited", "blocked", "interrupted"].includes(current.status)) {
               finalJob = current;
               break;
             }
           }
+          if (projectRef.current !== pid) return;
           if (finalJob) {
             const summary = finalJob.summary || finalJob.error || finalJob.status;
             if (["failed", "needs-login", "rate-limited", "blocked", "interrupted"].includes(finalJob.status)) setError(summary);
             else flash(summary);
           }
-          if (projectRef.current !== pid) return;
           await loadAll();
           if (projectRef.current === pid && (finalJob?.candidateCount || 0) > 0) setTab("assets");
         } catch (error) {
@@ -646,11 +648,13 @@ window.__ModuleLoader__.load({
       const generateBrief = async () => {
         const value = await run(async () => unwrap(await remote.brief(sessionId, { projectId })), "简报已生成");
         if (!value) return;
+        briefDirtyRef.current = false;
         setBrief(value.brief);
         setTab("prepare");
       };
 
       const updateBriefSection = (sectionId, body) => {
+        briefDirtyRef.current = true;
         setBrief((prev) => prev ? {
           ...prev,
           sections: (prev.sections || []).map((section) => section.id === sectionId ? { ...section, body } : section),
@@ -666,10 +670,14 @@ window.__ModuleLoader__.load({
           expectedRevision: brief.revision,
           sections: brief.sections,
         })), "简报已保存");
-        if (value) setBrief(value.brief);
+        if (value) {
+          briefDirtyRef.current = false;
+          setBrief(value.brief);
+        }
       };
 
       const keepOnlySourced = (sectionId) => {
+        briefDirtyRef.current = true;
         setBrief((prev) => prev ? {
           ...prev,
           sections: (prev.sections || []).map((section) => {
