@@ -831,6 +831,22 @@ const tools = [
     }),
   },
   {
+    name: "idole_download_media",
+    description: "逐项下载一条素材中用户选中的图片/音频到 .dsh-novel-idole/，受数量/大小/MIME/魔数/超时限制；只写本插件目录。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, assetId: { type: "string" }, indices: { type: "array", items: { type: "number" } } },
+      required: ["dir", "projectId", "assetId", "indices"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.downloadMedia(args);
+    }),
+  },
+  {
     name: "idole_summarize",
     description: "启动可选摘要任务（默认关闭，需本地配置 endpoint/model/keyRef 环境变量）；只接受已入库素材/候选/同人 ID，不接收任意正文或 URL。",
     parameters: {

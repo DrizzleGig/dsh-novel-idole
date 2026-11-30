@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectWebSearch } from "../lib/adapters/web.mjs";
+import { collectWebSearch, collectWebUrl } from "../lib/adapters/web.mjs";
 
 test("web search stops after a page of known URLs", async () => {
   let navigations = 0;
@@ -33,8 +33,7 @@ test("web search stops after a page of known URLs", async () => {
   assert.equal(navigations, 1);
 });
 
-test("web search keeps fresh results", async () => {
-  const browser = {
+test("web search keeps fresh results", async () => {  const browser = {
     async navigate() {},
     async evaluate() {
       return {
@@ -58,4 +57,22 @@ test("web search keeps fresh results", async () => {
   });
   assert.equal(result.assets.length, 1);
   assert.equal(result.assets[0].canonicalUrl, "https://new.test/a");
+});
+
+test("collectWebUrl uses Douban single-page fields", async () => {
+  const browser = {
+    async capture() {
+      return {
+        url: "https://movie.douban.com/subject/1/",
+        title: "某剧",
+        text: "某剧 8.7",
+        html: `<html><body><span property="v:itemreviewed">某剧</span><span class="pl">导演: 某人</span><strong class="rating_num">8.7</strong><span class="all hidden">简介内容</span></body></html>`,
+        links: [],
+      };
+    },
+  };
+  const asset = await collectWebUrl({ browser, projectId: "p_x", url: "https://movie.douban.com/subject/1/", budget: { check() {} } });
+  assert.equal(asset.platform, "douban");
+  assert.match(asset.text, /简介内容/);
+  assert.equal(asset.context.douban.rating, 8.7);
 });
