@@ -68,6 +68,9 @@ window.__ModuleLoader__.load({
         invoke("saveCpProfile", [param("options", obj)]),
         invoke("scanFanworks", [param("options", obj)]),
         invoke("listFanworks", [param("options", obj)]),
+        invoke("fanworkRadar", [param("options", obj)]),
+        invoke("getRadarAliases", []),
+        invoke("saveRadarAliases", [param("options", obj)]),
         invoke("deleteFanwork", [param("options", obj)]),
         invoke("brief", [param("options", obj)]),
         invoke("saveBrief", [param("options", obj)]),
@@ -262,6 +265,7 @@ window.__ModuleLoader__.load({
       const [moments, setMoments] = React.useState([]);
       const [fanworks, setFanworks] = React.useState([]);
       const [fanStats, setFanStats] = React.useState(null);
+      const [radar, setRadar] = React.useState(null);
       const [jobs, setJobs] = React.useState([]);
       const [sources, setSources] = React.useState([]);
       const [brief, setBrief] = React.useState(null);
@@ -355,12 +359,12 @@ window.__ModuleLoader__.load({
         setProjectId(nextPid);
         if (!nextPid) {
           setSubjects([]); setCps([]); setAssets([]); setClaims([]); setEvents([]); setMoments([]);
-          setFanworks([]); setFanStats(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
+          setFanworks([]); setFanStats(null); setRadar(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
           setCandidateNext(""); setCandidateHasMore(false);
           setPhase("ready");
           return true;
         }
-        const [subValue, cpValue, assetValue, candidateValue, claimValue, timelineValue, fanValue, jobValue, sourceValue] = await Promise.all([
+        const [subValue, cpValue, assetValue, candidateValue, claimValue, timelineValue, fanValue, jobValue, sourceValue, radarValue] = await Promise.all([
           remote.listSubjects(sessionId, { projectId: nextPid }),
           remote.listCps(sessionId, { projectId: nextPid }),
           remote.listAssets(sessionId, { projectId: nextPid, limit: 500 }),
@@ -370,6 +374,7 @@ window.__ModuleLoader__.load({
           remote.listFanworks(sessionId, { projectId: nextPid }),
           remote.listJobs(sessionId, { projectId: nextPid }),
           remote.listSources(sessionId, { projectId: nextPid }),
+          remote.fanworkRadar(sessionId, { projectId: nextPid, limit: 10 }),
         ]);
         if (seq !== loadSeq.current) return false;
         const loadedSubjects = unwrap(subValue).subjects || [];
@@ -396,6 +401,7 @@ window.__ModuleLoader__.load({
         setMoments(loadedMoments);
         setFanworks(loadedFanworks);
         setFanStats(fan.stats || null);
+        setRadar(unwrap(radarValue));
         setJobs(loadedJobs);
         setSources(loadedSources);
         let briefList = [];
@@ -1222,6 +1228,26 @@ window.__ModuleLoader__.load({
             h("div", { style: S.sub }, label),
             h("div", { style: { fontSize: 18, fontWeight: 700 } }, value || 0),
           )),
+        ) : null,
+        radar ? h(Card, { title: "同人雷达 2.0", sub: radar.summaryLine || "只读本地已收录元数据；启发，不是市场结论。" },
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 8 } },
+            [["有效样本", radar.taggedSampleCount], ["完结", radar.metrics?.completed], ["连载", radar.metrics?.ongoing]].map(([label, value]) => h("div", { key: label, style: S.softCard },
+              h("div", { style: S.sub }, label),
+              h("div", { style: { fontSize: 18, fontWeight: 700 } }, value || 0),
+            )),
+          ),
+          (radar.warnings || []).length ? h("div", { style: { ...S.sub, marginBottom: 6 } }, radar.warnings.map((item) => item.message).join(" ")) : null,
+          (radar.tags || []).length ? h("div", { style: { ...S.row, marginBottom: 6 } },
+            radar.tags.slice(0, 12).map((item) => h("span", { key: item.key || item.tag, style: { ...S.chip, background: C.soft, color: C.muted } }, `${item.tag} ${item.count}`)),
+          ) : null,
+          (radar.cliches || []).length ? h("div", { style: S.softCard },
+            h("div", { style: { fontWeight: 600 } }, "高频组合候选（烂梗预警）"),
+            radar.cliches.slice(0, 5).map((item) => h("div", { key: item.key, style: S.sub }, `${item.a} + ${item.b} · ${item.count} 次 · lift ${item.lift?.toFixed?.(2) ?? item.lift}`)),
+          ) : null,
+          (radar.blankSpots || []).length ? h("div", { style: S.softCard },
+            h("div", { style: { fontWeight: 600 } }, "题材空白点（低供给组合）"),
+            radar.blankSpots.slice(0, 5).map((item) => h("div", { key: item.key, style: S.sub }, `${item.a} + ${item.b} · 共现 ${item.count} 次 · 期望 ${item.expected?.toFixed?.(2) ?? item.expected}`)),
+          ) : null,
         ) : null,
         fanStats?.topTags?.length ? h(Card, { title: "高频 tag", sub: "来自已收录作品的元数据。" },
           h("div", { style: { ...S.row } }, fanStats.topTags.map((item) => h("span", { key: item.tag, style: { ...S.chip, background: C.soft, color: C.muted } }, `${item.tag} ${item.count}`))),

@@ -774,6 +774,63 @@ const tools = [
     }),
   },
   {
+    name: "idole_fanwork_stats",
+    description: "同人雷达 2.0：tag 归一/别名、共现、烂梗/空白点、样本与置信说明；只读本地已收录同人元数据。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        window: { type: "string", enum: ["90d", "all"] },
+        status: { type: "string", enum: ["all", "complete", "ongoing", "unknown"] },
+        view: { type: "string", enum: ["overview", "tags", "rareTags", "pairs", "cliches", "blankSpots"] },
+        asOf: { type: "string" },
+        cursor: { type: "string" },
+        limit: { type: "number" },
+      },
+      required: ["dir", "projectId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.fanworkRadar(args);
+    }),
+  },
+  {
+    name: "idole_get_radar_aliases",
+    description: "读取雷达 Tag 别名配置（内置版本、本地覆盖、revision）。",
+    parameters: { type: "object", properties: { dir: dirParam }, required: ["dir"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.getRadarAliases();
+    }),
+  },
+  {
+    name: "idole_save_radar_aliases",
+    description: "保存本地 Tag 别名覆盖（from/to），expectedRevision 防覆盖。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        expectedRevision: { type: "number" },
+        entries: { type: "array", items: { type: "object", additionalProperties: true } },
+        disabledBuiltin: { type: "array", items: { type: "string" } },
+      },
+      required: ["dir"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.saveRadarAliases(args);
+    }),
+  },
+  {
     name: "idole_brief",
     description: "生成写前简报（确定性、带引用）：人物/时间线/CP/说法/同人/可写方向/缺口/边界。",
     parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
