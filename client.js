@@ -255,6 +255,8 @@ window.__ModuleLoader__.load({
       const [cps, setCps] = React.useState([]);
       const [assets, setAssets] = React.useState([]);
       const [candidates, setCandidates] = React.useState([]);
+      const [candidateNext, setCandidateNext] = React.useState("");
+      const [candidateHasMore, setCandidateHasMore] = React.useState(false);
       const [claims, setClaims] = React.useState([]);
       const [events, setEvents] = React.useState([]);
       const [moments, setMoments] = React.useState([]);
@@ -354,6 +356,7 @@ window.__ModuleLoader__.load({
         if (!nextPid) {
           setSubjects([]); setCps([]); setAssets([]); setClaims([]); setEvents([]); setMoments([]);
           setFanworks([]); setFanStats(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
+          setCandidateNext(""); setCandidateHasMore(false);
           setPhase("ready");
           return true;
         }
@@ -373,6 +376,7 @@ window.__ModuleLoader__.load({
         const loadedCps = unwrap(cpValue).cps || [];
         const loadedAssets = unwrap(assetValue).assets || [];
         const loadedCandidates = unwrap(candidateValue).candidates || [];
+        const candidatePage = unwrap(candidateValue);
         const loadedClaims = unwrap(claimValue).claims || [];
         const timeline = unwrap(timelineValue);
         const loadedEvents = timeline.events || [];
@@ -385,6 +389,8 @@ window.__ModuleLoader__.load({
         setCps(loadedCps);
         setAssets(loadedAssets);
         setCandidates(loadedCandidates);
+        setCandidateNext(candidatePage.nextCursor || "");
+        setCandidateHasMore(Boolean(candidatePage.hasMore));
         setClaims(loadedClaims);
         setEvents(loadedEvents);
         setMoments(loadedMoments);
@@ -499,13 +505,15 @@ window.__ModuleLoader__.load({
         await loadAll();
       };
 
-      const saveCurrentSource = async () => {
+      const saveCurrentSource = async (override = {}) => {
         const target = form.collect.target.trim();
         if (!target) { setError("先填采集目标，再保存为关注源。"); return; }
-        const kind = form.collect.platform === "weibo" ? (form.collect.kind === "post" ? "search" : form.collect.kind) : form.collect.kind;
+        const platform = override.platform || form.collect.platform;
+        const rawKind = override.kind || form.collect.kind;
+        const kind = platform === "weibo" ? (rawKind === "post" ? "search" : rawKind) : rawKind;
         const value = await run(async () => unwrap(await remote.saveSource(sessionId, {
           projectId,
-          platform: form.collect.platform,
+          platform,
           kind,
           url: target,
           title: target.slice(0, 80),
@@ -754,6 +762,15 @@ window.__ModuleLoader__.load({
         await loadAll();
       };
 
+      const loadMoreCandidates = async () => {
+        if (!candidateNext) return;
+        const value = await run(async () => unwrap(await remote.listCandidates(sessionId, { projectId, cursor: candidateNext })));
+        if (!value) return;
+        setCandidates((prev) => [...prev, ...(value.candidates || [])]);
+        setCandidateNext(value.nextCursor || "");
+        setCandidateHasMore(Boolean(value.hasMore));
+      };
+
       const filteredAssets = React.useMemo(() => assets.filter((asset) => {
         if (assetPlatform && asset.platform !== assetPlatform) return false;
         if (assetClass && asset.classification !== assetClass) return false;
@@ -940,6 +957,7 @@ window.__ModuleLoader__.load({
                 h("option", { value: "video" }, "视频详情"),
               )),
               h(Button, { onClick: () => collect({ platform: "bilibili", kind: form.collect.biliKind }) }, "采 B 站"),
+              h(Button, { kind: "ghost", onClick: () => saveCurrentSource({ platform: "bilibili", kind: form.collect.biliKind }), disabled: busy }, "存为关注源"),
             ),
             h("div", null,
               h(Field, { label: "全网" }, h("select", { style: S.input, value: form.collect.webKind, onChange: (e) => setFormPart("collect", { webKind: e.target.value }) },
@@ -950,6 +968,7 @@ window.__ModuleLoader__.load({
                 h("option", { value: "bing" }, "必应"), h("option", { value: "baidu" }, "百度"), h("option", { value: "sogou" }, "搜狗"), h("option", { value: "so360" }, "360"),
               )),
               h(Button, { onClick: () => collect({ platform: "web", kind: form.collect.webKind, engine: form.collect.engine }) }, "采全网"),
+              h(Button, { kind: "ghost", onClick: () => saveCurrentSource({ platform: "web", kind: form.collect.webKind }), disabled: busy }, "存为关注源"),
             ),
           ),
         ),
@@ -1018,6 +1037,7 @@ window.__ModuleLoader__.load({
               ),
             );
           }) : h(Empty, { title: "还没有候选", desc: "去「采集」页跑一次采集；结果会先进入这里，确认后才入库。", action: h(Button, { onClick: () => setTab("collect") }, "去采集") }),
+          candidateHasMore ? h(Button, { kind: "ghost", onClick: loadMoreCandidates, disabled: busy }, "加载更多候选") : null,
         );
       };
 

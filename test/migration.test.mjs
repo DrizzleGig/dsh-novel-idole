@@ -97,3 +97,29 @@ test("corrupt source JSON aborts migration instead of overwriting it", async () 
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("unfinished migration backup is restored on next init", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "恢复" });
+    const projectId = project.projectId;
+    await fs.rm(path.join(dir, ".dsh-novel-idole", "meta.json"), { force: true });
+    const sourceFile = path.join(dir, ".dsh-novel-idole", "projects", projectId, "sources.json");
+    await fs.writeFile(sourceFile, "{not-json", "utf8");
+
+    const failing = new IdoleStore(dir);
+    await assert.rejects(() => failing.init(), (error) => error.code === "migration-failed");
+
+    const backups = await fs.readdir(path.join(dir, ".dsh-novel-idole", "backups"));
+    const backup = backups.sort().reverse().find((name) => name.startsWith("pre-migrate-"));
+    await fs.writeFile(path.join(dir, ".dsh-novel-idole", "backups", backup, "projects", projectId, "sources.json"), JSON.stringify({ sources: [] }), "utf8");
+
+    const recovered = new IdoleStore(dir);
+    await recovered.init();
+    const meta = await recovered.readJson("meta.json", null);
+    assert.equal(meta.schemaVersion, 2);
+    assert.deepEqual((await recovered.listSources(projectId)), []);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

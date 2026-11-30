@@ -103,3 +103,30 @@ test("fanwork candidate promotes into fanworks, not assets", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("candidate pages are stable and don't repeat", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "候选分页" });
+    const incoming = Array.from({ length: 130 }, (_, index) => candidate(project.projectId, `K${index}`, `候选 ${index}`));
+    await store.putCandidates(project.projectId, incoming);
+    const seen = new Set();
+    let cursor = "";
+    let pages = 0;
+    while (true) {
+      const page = await store.listCandidatesPage(project.projectId, { limit: 50, cursor });
+      for (const item of page.candidates) {
+        assert.equal(seen.has(item.candidateId), false);
+        seen.add(item.candidateId);
+      }
+      pages += 1;
+      if (!page.hasMore) break;
+      cursor = page.nextCursor;
+      assert.ok(pages < 10);
+    }
+    assert.equal(seen.size, 130);
+    assert.equal(pages, 3);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

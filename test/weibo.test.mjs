@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildWeiboTarget, extractMblogs, weiboMblogToAsset } from "../lib/adapters/weibo.mjs";
+import { buildWeiboTarget, extractMblogs, weiboMblogToAsset, collectWeibo } from "../lib/adapters/weibo.mjs";
 
 const payload = {
   ok: 1,
@@ -67,4 +67,46 @@ test("weiboMblogToAsset maps evidence fields", () => {
   assert.equal(asset.media.length, 1);
   assert.equal(asset.classification, "official");
   assert.equal(asset.projectId, "p_x");
+});
+
+test("collectWeibo stops at the watermark and keeps only new posts", async () => {
+  const pages = {
+    1: {
+      ok: 1,
+      data: { cards: [
+        { mblog: { id: "N1", bid: "BN1", text: "新的", created_at: "2026-11-29", user: { id: 1, screen_name: "甲" } } },
+        { mblog: { id: "O1", bid: "BO1", text: "旧的", created_at: "2026-11-20", user: { id: 1, screen_name: "甲" } } },
+      ] },
+    },
+    2: {
+      ok: 1,
+      data: { cards: [
+        { mblog: { id: "O2", bid: "BO2", text: "更旧", created_at: "2026-11-19", user: { id: 1, screen_name: "甲" } } },
+      ] },
+    },
+  };
+  let requests = 0;
+  const browser = {
+    async navigate() {},
+    async fetchJson(url) {
+      requests += 1;
+      const page = Number(new URL(url).searchParams.get("page") || 1);
+      return pages[page] || { ok: 1, data: { cards: [] } };
+    },
+  };
+  const result = await collectWeibo({
+    browser,
+    projectId: "p_x",
+    kind: "search",
+    target: "测试",
+    pages: 3,
+    limit: 50,
+    minDelayMs: 0,
+    maxDelayMs: 0,
+    sincePublishedAt: "2026-11-25T00:00:00.000Z",
+    budget: { check() {} },
+  });
+  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets[0].platformId, "N1");
+  assert.equal(requests, 2);
 });
