@@ -11,6 +11,7 @@ import { IdoleStore } from "./lib/store.mjs";
 import { IdoleService } from "./lib/service.mjs";
 import { TOOL_INJECT } from "./lib/inject.mjs";
 import { asErrorPayload } from "./lib/core/errors.mjs";
+import { runLocalExtract } from "./lib/localextract.mjs";
 
 export const name = "novel-idole";
 export const inject = TOOL_INJECT;
@@ -844,6 +845,25 @@ const tools = [
       const dir = await requireDir(args, exec);
       const service = await serviceFor(dir, exec);
       return service.downloadMedia(args);
+    }),
+  },
+  {
+    name: "idole_extract_text",
+    description: "可选本地 OCR/ASR：默认关闭；需设置 DSH_NOVEL_IDOLE_OCR_CMD/ASR_CMD 与 ARGS_JSON；只读 .dsh-novel-idole/ 内文件，不联网、不写文件。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        kind: { type: "string", enum: ["ocr", "asr"] },
+        inputPath: { type: "string", description: "相对 .dsh-novel-idole/ 的媒体路径" },
+      },
+      required: ["dir", "kind", "inputPath"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args) => {
+      const root = path.join(path.resolve(String(args.dir || "")), ".dsh-novel-idole");
+      return runLocalExtract({ kind: args.kind, root, inputPath: args.inputPath, env: process.env });
     }),
   },
   {
