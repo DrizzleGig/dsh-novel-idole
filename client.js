@@ -463,6 +463,11 @@ window.__ModuleLoader__.load({
         loadAll().catch((e) => { setError(String(e?.message ?? e)); setPhase("error"); });
       }, []);
 
+      React.useEffect(() => {
+        setSummaryDetail(null);
+        setSummaryNotice("");
+      }, [projectId]);
+
       const switchProject = async (pid) => {
         setSelectedAsset(null);
         await run(() => loadAll(pid));
@@ -616,6 +621,9 @@ window.__ModuleLoader__.load({
           briefId: brief.briefId,
           expectedRevision: brief.revision,
           snapshotId: radar?.snapshotId || "",
+          asOf: radar?.asOf || "",
+          window: radar?.scope?.window || "90d",
+          status: radar?.scope?.status || "all",
         })));
         if (!value) return;
         setBrief(value.brief);

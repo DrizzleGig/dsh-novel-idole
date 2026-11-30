@@ -77,14 +77,25 @@ test("radar snapshot can be appended to a brief idempotently and locked", async 
     const list = (await service.listBriefs({ projectId })).briefs;
     const briefId = list[0].briefId;
     const radar = await service.fanworkRadar({ projectId, asOf: "2026-11-30T00:00:00.000Z" });
-    const applied = await service.applyBriefRadar({ projectId, briefId, expectedRevision: list[0].revision, snapshotId: radar.snapshotId });
+    const applied = await service.applyBriefRadar({ projectId, briefId, expectedRevision: list[0].revision, snapshotId: radar.snapshotId, asOf: radar.asOf });
     const section = applied.brief.sections.find((item) => item.origin === "radar");
     assert.ok(section);
     assert.equal(section.locked, false);
-    const again = await service.applyBriefRadar({ projectId, briefId, expectedRevision: applied.brief.revision, snapshotId: radar.snapshotId });
+    assert.match(applied.brief.markdown, /同人雷达快照/);
+    const again = await service.applyBriefRadar({ projectId, briefId, expectedRevision: applied.brief.revision, snapshotId: radar.snapshotId, asOf: radar.asOf });
     assert.equal(again.alreadyApplied, true);
     const locked = await service.setBriefSectionLock({ projectId, briefId, sectionId: section.id, locked: true, expectedRevision: again.brief.revision });
     assert.equal(locked.brief.sections.find((item) => item.id === section.id).locked, true);
+    await assert.rejects(
+      () => service.saveBrief({
+        projectId,
+        briefId,
+        expectedRevision: locked.brief.revision,
+        title: locked.brief.title,
+        sections: locked.brief.sections.map((item) => (item.id === section.id ? { ...item, body: "被改写" } : item)),
+      }),
+      (error) => error.code === "conflict",
+    );
     await assert.rejects(
       () => service.setBriefSectionLock({ projectId, briefId, sectionId: section.id, locked: false, expectedRevision: 1 }),
       (error) => error.code === "conflict",

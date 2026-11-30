@@ -31,6 +31,9 @@ test("summarizer input strips URLs and parses only known tokens", () => {
 test("endpoint validation rejects http and localhost", () => {
   assert.throws(() => normalizeEndpoint("http://api.test/v1"));
   assert.throws(() => normalizeEndpoint("https://localhost/v1"));
+  assert.throws(() => normalizeEndpoint("https://[::1]/v1"));
+  assert.throws(() => normalizeEndpoint("https://10.0.0.1/v1"));
+  assert.throws(() => normalizeEndpoint("https://169.254.169.254/v1"));
   assert.equal(normalizeEndpoint("https://api.test/v1/"), "https://api.test/v1");
 });
 
@@ -84,6 +87,23 @@ test("service summarizes an asset with a stub endpoint", async () => {
   } finally {
     if (old === undefined) delete process.env.IDOLE_SUMMARIZER_API_KEY;
     else process.env.IDOLE_SUMMARIZER_API_KEY = old;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("enabled but invalid config degrades before creating a job", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-summary-"));
+  const store = new IdoleStore(dir);
+  await store.init();
+  try {
+    const service = new IdoleService({ store, fetchImpl: async () => { throw new Error("should not fetch"); } });
+    const project = await service.createProject({ title: "坏配置" });
+    await store.saveSettings({ summarizer: { enabled: true, endpoint: "", model: "" } });
+    const result = await service.startSummarize({ projectId: project.project.projectId, sourceRefs: [] });
+    assert.equal(result.status, "degraded");
+    assert.equal(result.reasonCode, "invalid-config");
+    assert.equal(result.jobId, "");
+  } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
