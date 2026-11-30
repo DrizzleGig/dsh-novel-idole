@@ -432,6 +432,7 @@ window.__ModuleLoader__.load({
         setRadarHasMore(Boolean(radarData.hasMore));
         try {
           const aliases = unwrap(await remote.getRadarAliases(sessionId));
+          if (seq !== loadSeq.current) return false;
           setAliasRevision(aliases.revision || 1);
           setAliasText((aliases.entries || []).map((entry) => `${entry.from} => ${entry.to}`).join("\n"));
         } catch { /* 别名读取失败不阻塞主界面 */ }
@@ -625,6 +626,7 @@ window.__ModuleLoader__.load({
 
       const loadMoreRadar = async () => {
         if (!radarHasMore || !radarCursor || !radar) return;
+        const pid = projectId;
         const value = await run(async () => unwrap(await remote.fanworkRadar(sessionId, {
           projectId,
           view: "tags",
@@ -634,7 +636,7 @@ window.__ModuleLoader__.load({
           window: radar.scope?.window || "90d",
           status: radar.scope?.status || "all",
         })));
-        if (!value) return;
+        if (!value || projectRef.current !== pid) return;
         setRadarItems((prev) => {
           const seen = new Set(prev.map((item) => item.key || item.tag));
           return [...prev, ...(value.items || []).filter((item) => !seen.has(item.key || item.tag))];
@@ -644,6 +646,7 @@ window.__ModuleLoader__.load({
       };
 
       const saveAliases = async () => {
+        const pid = projectId;
         const lines = String(aliasText || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
         const entries = [];
         for (const line of lines) {
@@ -652,15 +655,16 @@ window.__ModuleLoader__.load({
           entries.push({ from: parts[0], to: parts[1] });
         }
         const value = await run(async () => unwrap(await remote.saveRadarAliases(sessionId, { expectedRevision: aliasRevision, entries })), "别名已保存");
-        if (!value) return;
+        if (!value || projectRef.current !== pid) return;
         setAliasRevision(value.revision || aliasRevision + 1);
         setAliasText((value.entries || []).map((entry) => `${entry.from} => ${entry.to}`).join("\n"));
         await loadAll();
       };
 
       const loadSummaryDetail = async (summaryId) => {
+        const pid = projectId;
         const value = await run(async () => unwrap(await remote.getSummary(sessionId, { projectId, summaryId })));
-        if (value) setSummaryDetail(value.summary);
+        if (value && projectRef.current === pid) setSummaryDetail(value.summary);
       };
 
       const applyRadarToBrief = async () => {
@@ -680,6 +684,7 @@ window.__ModuleLoader__.load({
       };
 
       const summarizeFanwork = async (fanwork) => {
+        const pid = projectId;
         setSummaryNotice("");
         setSummaryDetail(null);
         const value = await run(async () => unwrap(await remote.startSummarize(sessionId, {
@@ -694,6 +699,7 @@ window.__ModuleLoader__.load({
         setSummaryNotice(`摘要任务已启动：${value.jobId}，等待结果…`);
         for (let i = 0; i < 60; i += 1) {
           await new Promise((resolve) => setTimeout(resolve, 1000));
+          if (projectRef.current !== pid) return;
           let job;
           try {
             job = unwrap(await remote.jobStatus(sessionId, { jobId: value.jobId })).job;

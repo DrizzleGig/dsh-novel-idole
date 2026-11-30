@@ -16,7 +16,7 @@
 ### 验证
 
 - 93/93 单测通过；`npm run check` 通过（61 descriptors / 49 client calls）。
-- `npm pack --dry-run`：46 文件 / 118.5 kB。
+- `npm pack --dry-run`：46 文件 / 119.5 kB。
 - 新增：流式超限、DNS 私网拒绝/固定地址、AO3 未来/坏日期/章节冲突、别名 CAS；真实站点/宿主/供应商仍后置。
 
 ### 已知限制
