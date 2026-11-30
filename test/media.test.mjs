@@ -39,6 +39,36 @@ test("media downloader writes validated image inside project media", async () =>
   }
 });
 
+test("media downloader does not write after cancellation", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-media-"));
+  const store = new IdoleStore(dir);
+  await store.init();
+  try {
+    const project = await store.createProject({ title: "媒体" });
+    const projectId = project.projectId;
+    const stored = await store.putAssets(projectId, [{ projectId, url: "https://example.com/a.png", text: "图", media: [{ url: "https://example.com/a.png" }] }]);
+    const assetId = stored.added[0].assetId;
+    const controller = new AbortController();
+    const result = await downloadAssetMedia({
+      store,
+      projectId,
+      assetId,
+      indices: [0],
+      signal: controller.signal,
+      fetchImpl: async (_url, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+        setTimeout(() => controller.abort(), 10);
+      }),
+    });
+    assert.equal(result.cancelled, true);
+    assert.equal(result.results[0].status, "cancelled");
+    const asset = await store.getAsset(projectId, assetId);
+    assert.equal(asset.media[0].localPath || "", "");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("media downloader rejects HTML and oversized files", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-media-"));
   const store = new IdoleStore(dir);
