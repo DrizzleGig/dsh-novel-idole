@@ -30,6 +30,7 @@ test("media downloader writes validated image inside project media", async () =>
     });
     assert.equal(result.results[0].status, "ok");
     const asset = await store.getAsset(projectId, assetId);
+    assert.equal(asset.media.length, 1);
     assert.match(asset.media[0].localPath, /^projects\/.+\/media\//);
     const target = path.join(dir, ".dsh-novel-idole", asset.media[0].localPath);
     assert.equal((await fs.stat(target)).size, png.length);

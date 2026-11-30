@@ -22,7 +22,7 @@ test("local extract rejects input outside root", async () => {
   }
 });
 
-test("local extract runs a configured local command", async () => {
+test("local extract is configured but zero-execution in 0.3.1", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-ocr-"));
   try {
     const file = path.join(dir, "a.txt");
@@ -36,8 +36,9 @@ test("local extract runs a configured local command", async () => {
         DSH_NOVEL_IDOLE_OCR_ARGS_JSON: JSON.stringify(["-e", "process.stdout.write('识别文本')"]),
       },
     });
-    assert.equal(result.status, "ok");
-    assert.equal(result.text, "识别文本");
+    assert.equal(result.status, "deferred");
+    assert.equal(result.reasonCode, "execution_deferred_0_3_2");
+    assert.equal(result.text, "");
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
