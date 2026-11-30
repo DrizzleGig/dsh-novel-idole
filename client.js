@@ -270,6 +270,8 @@ window.__ModuleLoader__.load({
       const [fanStats, setFanStats] = React.useState(null);
       const [radar, setRadar] = React.useState(null);
       const [summaryNotice, setSummaryNotice] = React.useState("");
+      const [summaries, setSummaries] = React.useState([]);
+      const [summaryDetail, setSummaryDetail] = React.useState(null);
       const [jobs, setJobs] = React.useState([]);
       const [sources, setSources] = React.useState([]);
       const [brief, setBrief] = React.useState(null);
@@ -373,12 +375,12 @@ window.__ModuleLoader__.load({
         setProjectId(nextPid);
         if (!nextPid) {
           setSubjects([]); setCps([]); setAssets([]); setClaims([]); setEvents([]); setMoments([]);
-          setFanworks([]); setFanStats(null); setRadar(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
+          setFanworks([]); setFanStats(null); setRadar(null); setSummaries([]); setSummaryDetail(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
           setCandidateNext(""); setCandidateHasMore(false);
           setPhase("ready");
           return true;
         }
-        const [subValue, cpValue, assetValue, candidateValue, claimValue, timelineValue, fanValue, jobValue, sourceValue, radarValue] = await Promise.all([
+        const [subValue, cpValue, assetValue, candidateValue, claimValue, timelineValue, fanValue, jobValue, sourceValue, radarValue, summaryValue] = await Promise.all([
           remote.listSubjects(sessionId, { projectId: nextPid }),
           remote.listCps(sessionId, { projectId: nextPid }),
           remote.listAssets(sessionId, { projectId: nextPid, limit: 500 }),
@@ -389,6 +391,7 @@ window.__ModuleLoader__.load({
           remote.listJobs(sessionId, { projectId: nextPid }),
           remote.listSources(sessionId, { projectId: nextPid }),
           remote.fanworkRadar(sessionId, { projectId: nextPid, limit: 10 }),
+          remote.listSummaries(sessionId, { projectId: nextPid, limit: 20 }),
         ]);
         if (seq !== loadSeq.current) return false;
         const loadedSubjects = unwrap(subValue).subjects || [];
@@ -416,6 +419,7 @@ window.__ModuleLoader__.load({
         setFanworks(loadedFanworks);
         setFanStats(fan.stats || null);
         setRadar(unwrap(radarValue));
+        setSummaries(unwrap(summaryValue).summaries || []);
         setJobs(loadedJobs);
         setSources(loadedSources);
         let briefList = [];
@@ -598,18 +602,39 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const loadSummaryDetail = async (summaryId) => {
+        const value = await run(async () => unwrap(await remote.getSummary(sessionId, { projectId, summaryId })));
+        if (value) setSummaryDetail(value.summary);
+      };
+
       const summarizeFanwork = async (fanwork) => {
         setSummaryNotice("");
+        setSummaryDetail(null);
         const value = await run(async () => unwrap(await remote.startSummarize(sessionId, {
           projectId,
           sourceRefs: [{ kind: "fanwork", id: fanwork.fanworkId }],
         })));
         if (!value) return;
-        if (value.status === "queued") {
-          setSummaryNotice(`摘要任务已启动：${value.jobId}`);
+        if (value.status !== "queued") {
+          setSummaryNotice(value.warnings?.[0]?.message || (value.status === "disabled" ? "摘要器未开启，去设置里启用并配置 key 环境变量。" : `摘要未启动：${value.reasonCode || value.status}`));
           return;
         }
-        setSummaryNotice(value.warnings?.[0]?.message || (value.status === "disabled" ? "摘要器未开启，去设置里启用并配置 key 环境变量。" : `摘要未启动：${value.reasonCode || value.status}`));
+        setSummaryNotice(`摘要任务已启动：${value.jobId}，等待结果…`);
+        for (let i = 0; i < 60; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          let job;
+          try {
+            job = unwrap(await remote.jobStatus(sessionId, { jobId: value.jobId })).job;
+          } catch {
+            break;
+          }
+          if (!job) break;
+          if (["succeeded", "failed", "cancelled", "interrupted"].includes(job.status)) {
+            setSummaryNotice(job.summary || job.error || `摘要任务：${job.status}`);
+            await loadAll();
+            break;
+          }
+        }
       };
 
       const scanFanworks = async () => {
@@ -1285,6 +1310,19 @@ window.__ModuleLoader__.load({
           ) : null,
         ) : null,
         summaryNotice ? h("div", { style: S.notice }, summaryNotice) : null,
+        summaries.length ? h(Card, { title: "摘要记录", sub: "AI 摘要，供审阅；请结合原始来源核对。" },
+          summaries.slice(0, 6).map((item) => h("div", { key: item.summaryId, style: { ...S.row, justifyContent: "space-between" } },
+            h("span", { style: S.sub }, `${item.status} · ${item.itemCount || 0} 条 · ${item.createdAt || ""}`),
+            h(Button, { kind: "ghost", onClick: () => loadSummaryDetail(item.summaryId), disabled: busy }, "查看"),
+          )),
+        ) : null,
+        summaryDetail ? h(Card, { title: "摘要详情", sub: `${summaryDetail.status}${summaryDetail.reasonCode ? ` · ${summaryDetail.reasonCode}` : ""}` },
+          (summaryDetail.items || []).map((item, index) => h("div", { key: index, style: S.softCard },
+            h("div", { style: S.sub }, `${item.sourceRef?.kind || ""} ${item.sourceRef?.id || ""}`),
+            h("div", null, item.summary),
+          )),
+          (summaryDetail.warnings || []).length ? h("div", { style: { ...S.sub, marginTop: 4 } }, summaryDetail.warnings.map((item) => item.message).join(" ")) : null,
+        ) : null,
         fanStats?.topTags?.length ? h(Card, { title: "高频 tag", sub: "来自已收录作品的元数据。" },
           h("div", { style: { ...S.row } }, fanStats.topTags.map((item) => h("span", { key: item.tag, style: { ...S.chip, background: C.soft, color: C.muted } }, `${item.tag} ${item.count}`))),
         ) : null,
