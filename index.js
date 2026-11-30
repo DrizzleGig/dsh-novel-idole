@@ -873,6 +873,45 @@ const tools = [
     }),
   },
   {
+    name: "idole_apply_brief_radar",
+    description: "把当前同人雷达快照作为新分节填入简报（只追加，不覆盖；同快照幂等）。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        briefId: { type: "string" },
+        expectedRevision: { type: "number" },
+        window: { type: "string", enum: ["90d", "all"] },
+        status: { type: "string", enum: ["all", "complete", "ongoing", "unknown"] },
+      },
+      required: ["dir", "projectId", "briefId"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.applyBriefRadar(args);
+    }),
+  },
+  {
+    name: "idole_set_brief_section_lock",
+    description: "锁定/解锁简报分节，expectedRevision 防覆盖。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, projectId: { type: "string" }, briefId: { type: "string" }, sectionId: { type: "string" }, expectedRevision: { type: "number" }, locked: { type: "boolean" } },
+      required: ["dir", "projectId", "briefId", "sectionId", "locked"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.setBriefSectionLock(args);
+    }),
+  },
+  {
     name: "idole_brief",
     description: "生成写前简报（确定性、带引用）：人物/时间线/CP/说法/同人/可写方向/缺口/边界。",
     parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },

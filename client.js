@@ -74,6 +74,8 @@ window.__ModuleLoader__.load({
         invoke("startSummarize", [param("options", obj)]),
         invoke("getSummary", [param("options", obj)]),
         invoke("listSummaries", [param("options", obj)]),
+        invoke("applyBriefRadar", [param("options", obj)]),
+        invoke("setBriefSectionLock", [param("options", obj)]),
         invoke("deleteFanwork", [param("options", obj)]),
         invoke("brief", [param("options", obj)]),
         invoke("saveBrief", [param("options", obj)]),
@@ -605,6 +607,19 @@ window.__ModuleLoader__.load({
       const loadSummaryDetail = async (summaryId) => {
         const value = await run(async () => unwrap(await remote.getSummary(sessionId, { projectId, summaryId })));
         if (value) setSummaryDetail(value.summary);
+      };
+
+      const applyRadarToBrief = async () => {
+        if (!brief?.briefId) { setError("先生成一份简报，再填入雷达快照。"); return; }
+        const value = await run(async () => unwrap(await remote.applyBriefRadar(sessionId, {
+          projectId,
+          briefId: brief.briefId,
+          expectedRevision: brief.revision,
+          snapshotId: radar?.snapshotId || "",
+        })));
+        if (!value) return;
+        setBrief(value.brief);
+        flash(value.alreadyApplied ? "该雷达快照已在简报中" : "已填入雷达快照");
       };
 
       const summarizeFanwork = async (fanwork) => {
@@ -1289,7 +1304,7 @@ window.__ModuleLoader__.load({
             h("div", { style: { fontSize: 18, fontWeight: 700 } }, value || 0),
           )),
         ) : null,
-        radar ? h(Card, { title: "同人雷达 2.0", sub: radar.summaryLine || "只读本地已收录元数据；启发，不是市场结论。" },
+        radar ? h(Card, { title: "同人雷达 2.0", sub: radar.summaryLine || "只读本地已收录元数据；启发，不是市场结论。", actions: h(Button, { kind: "ghost", onClick: applyRadarToBrief, disabled: busy || !brief }, "填入简报") },
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 8 } },
             [["有效样本", radar.taggedSampleCount], ["完结", radar.metrics?.completed], ["连载", radar.metrics?.ongoing]].map(([label, value]) => h("div", { key: label, style: S.softCard },
               h("div", { style: S.sub }, label),

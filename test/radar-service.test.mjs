@@ -67,3 +67,29 @@ test("radar alias revision rejects stale writes", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("radar snapshot can be appended to a brief idempotently and locked", async () => {
+  const { dir, service } = await tempService();
+  try {
+    const project = await service.createProject({ title: "雷达简报" });
+    const projectId = project.project.projectId;
+    await service.brief({ projectId });
+    const list = (await service.listBriefs({ projectId })).briefs;
+    const briefId = list[0].briefId;
+    const radar = await service.fanworkRadar({ projectId, asOf: "2026-11-30T00:00:00.000Z" });
+    const applied = await service.applyBriefRadar({ projectId, briefId, expectedRevision: list[0].revision, snapshotId: radar.snapshotId });
+    const section = applied.brief.sections.find((item) => item.origin === "radar");
+    assert.ok(section);
+    assert.equal(section.locked, false);
+    const again = await service.applyBriefRadar({ projectId, briefId, expectedRevision: applied.brief.revision, snapshotId: radar.snapshotId });
+    assert.equal(again.alreadyApplied, true);
+    const locked = await service.setBriefSectionLock({ projectId, briefId, sectionId: section.id, locked: true, expectedRevision: again.brief.revision });
+    assert.equal(locked.brief.sections.find((item) => item.id === section.id).locked, true);
+    await assert.rejects(
+      () => service.setBriefSectionLock({ projectId, briefId, sectionId: section.id, locked: false, expectedRevision: 1 }),
+      (error) => error.code === "conflict",
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
