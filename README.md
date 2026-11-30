@@ -80,14 +80,16 @@ npm i dsh-novel-idole
 
 ## 常用工具
 
-Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
+Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_download_media`、`idole_extract_text`、`idole_settings`、`idole_save_settings`。
 
 ## 已知限制（0.3.1）
 
-- 0.3.1 新增：媒体逐项下载（Host）、豆瓣单页专用解析、本地 OCR/ASR 骨架（默认关闭）、风控状态基础。
-- 媒体下载未接 UI；OCR/ASR 只做本地命令骨架，真实工具执行/缓存留 0.3.2。
-- 状态枚举/游标决策已有纯函数，尚未接入 service/watchlist。
+- 0.3.1 新增：媒体逐项下载（Host）、豆瓣单页专用解析、本地 OCR/ASR 骨架（默认关闭、0.3.1 零执行）、风控状态与空页游标基础。
+- 媒体下载未接 UI；只支持单素材选择，尚未做 20 项批量 Job、`mediaId`/journal 恢复。
+- OCR/ASR 只做本地命令骨架，真实执行/缓存留 0.3.2；未配置时完全跳过。
+- 状态枚举/游标决策已有纯函数与空页保持，尚未完整接入 watchlist/平台风控冻结。
 - 微博热搜/转发、B 站评论依赖公开页面/API，登录墙/风控会降级。
+- 豆瓣仅单页、已登录 capture；匿名临时上下文未做。
 - 本地 HTTPS 真实 TLS mock 未落地；smoke 为 transport/宿主级模拟。
 - 真实站点、宿主、供应商长测后置。
 - 全网搜索没有发布日期，时间水位为空；Watchlist 只按 URL 去重早停，不能按发布时间判断新旧。
@@ -99,9 +101,14 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 - 评论接口只做有限翻页；实际可得条数随平台变化。
 - B 站搜索/详情可能需要 cookie/buvid；失败会回退/报错。
 - AO3/LOFTER 只支持单链接；不做站内搜索抓取。
-- 小红书/豆瓣/抖音/Instagram 尚未接入（0.3 候选）。
 - 真实账号、真实站点长测按工作区规则后置；本轮以单测/夹具/模拟为主。
 - 同人雷达只基于已收录元数据，不能代表整个圈子；「空白点」是启发，不是市场结论。
+
+## 和其他小说工具的区别
+
+- idole 管明星/CP 公开资料与二创素材；fanfic 管原著文本 canon；game 管游戏副本 canon。
+- 三者是不同资料来源，不互相替代；真人只做虚构二创，CP 关系永远标 fanon。
+- **选型页**：<https://drizzlegig.github.io/dsh-novel-kit/>
 
 ## 共同作者
 
