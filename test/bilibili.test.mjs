@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchBilibiliSubtitle } from "../lib/adapters/bilibili.mjs";
+import { fetchBilibiliSubtitle, collectBilibili } from "../lib/adapters/bilibili.mjs";
 
 const budget = { check() {} };
 
@@ -64,4 +64,42 @@ test("valid subtitle text has no warning", async () => {
   assert.equal(result.language, "中文");
   assert.match(result.text, /第一句/);
   assert.deepEqual(result.warnings, []);
+});
+
+test("bilibili search stops at the watermark", async () => {
+  const newTime = Math.floor(new Date("2026-11-29T00:00:00Z").getTime() / 1000);
+  const oldTime = Math.floor(new Date("2026-11-20T00:00:00Z").getTime() / 1000);
+  const pages = {
+    1: { code: 0, data: { result: [
+      { type: "video", bvid: "BVnew", title: "新的", pubdate: newTime, author: "UP" },
+      { type: "video", bvid: "BVold", title: "旧的", pubdate: oldTime, author: "UP" },
+    ] } },
+    2: { code: 0, data: { result: [
+      { type: "video", bvid: "BVolder", title: "更旧", pubdate: oldTime, author: "UP" },
+    ] } },
+  };
+  let requests = 0;
+  const browser = {
+    async navigate() {},
+    async fetchJson(url) {
+      requests += 1;
+      const page = Number(new URL(url).searchParams.get("page") || 1);
+      return pages[page] || { code: 0, data: { result: [] } };
+    },
+  };
+  const result = await collectBilibili({
+    browser,
+    projectId: "p_x",
+    kind: "search",
+    target: "测试",
+    pages: 3,
+    limit: 50,
+    minDelayMs: 0,
+    maxDelayMs: 0,
+    sincePublishedAt: "2026-11-25T00:00:00.000Z",
+    budget: { check() {} },
+  });
+  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets[0].platformId, "BVnew");
+  assert.equal(requests, 2);
 });

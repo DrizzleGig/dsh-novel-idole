@@ -123,3 +123,17 @@ test("unfinished migration backup is restored on next init", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("backup directory failure aborts migration with migration-failed", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    await store.createProject({ title: "备份失败" });
+    await fs.rm(path.join(dir, ".dsh-novel-idole", "meta.json"), { force: true });
+    await fs.rm(path.join(dir, ".dsh-novel-idole", "backups"), { recursive: true, force: true });
+    await fs.writeFile(path.join(dir, ".dsh-novel-idole", "backups"), "not a directory", "utf8");
+    const next = new IdoleStore(dir);
+    await assert.rejects(() => next.init(), (error) => error.code === "migration-failed");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

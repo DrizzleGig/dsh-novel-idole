@@ -82,10 +82,13 @@ npm i dsh-novel-idole
 
 Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.2.0）
+## 已知限制（0.2.1）
 
+- 0.2.1 已修：B 站 Watchlist 整页早停、分段索引只读所需月份、跨进程文件锁、迁移备份失败保护与启动恢复。
+- 全网搜索没有发布日期，Watchlist 只能做首屏/URL 去重，不能按时间早停。
+- 分段索引写入仍全量重写，性能优化留 0.2.2。
 - 0.2.0 的候选/后台 Job/Watchlist/身份/简报/migration 以单测和 fixture 为主；真实登录、真实站点长测仍未验收。
-- 0.2.0 已知：迁移失败只保留备份+停写，不自动恢复；Watchlist 是抓取后水位过滤，不是适配器早停；候选超过 500 条暂无分页 UI；B 站/全网的「保存关注源」仍按微博配置；分段索引性能优化未做。
+- 迁移恢复、跨进程锁、EACCES/磁盘满等故障未在真实进程/文件系统故障下长测。
 - 0.1.1 已修：URL 清洗、浏览器 stop 核验 PID、LOFTER 嵌套正文、B 站字幕失败告警、侧栏竞态、契约自检、跨实例取消、轻量 SSRF。
 - 微博主页/超话/热搜需要真实登录态；匿名只验证了部分搜索接口。
 - 评论接口只做有限翻页；实际可得条数随平台变化。
@@ -97,7 +100,7 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 
 ## 共同作者
 
-0.2.0 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
+0.2.1 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
 
 ## 喜欢它？
 

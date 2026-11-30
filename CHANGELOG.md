@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.2.1（2026-11-30）
+
+0.2.0 的稳定性补丁：Watchlist 早停、分段索引分页读、跨进程锁、迁移故障保护。
+
+### 修复
+
+- **B 站 Watchlist 早停**：`collectBilibili` 接受 `sincePublishedAt`，整页都早于水位即停止；微博上一版已有同类早停。
+- **分段索引分页读**：`readAssetPage` 按 manifest 从新到旧只读所需月份分段，`listAssetsPage` 不再每次加载全部素材索引；写入仍是全量重写，留 0.2.2 优化。
+- **跨进程锁**：`withWorkspaceLock` 在进程内队列外增加 `.dsh-novel-idole/locks/*.lock` 文件锁（`wx` 创建、30 秒 stale、8 秒等待）；两个 DSH 进程写同一工作区不再只靠进程内 Map。
+- **迁移故障保护**：备份目录创建失败统一包装为 `MIGRATION_FAILED`；启动时恢复最新未完成 journal（projects/jobs/settings/projects.json，删 meta）后重试；坏 JSON/权限错误不再被吞掉。
+- **旧会话/来源**：迁移恢复测试覆盖「失败→修备份→重启恢复」。
+
+### 验证
+
+- 74/74 单测通过；`npm run check`（测试 + 契约自检）通过；契约 53 descriptors。
+- `npm pack --dry-run`：42 文件 / 98.7 kB。
+
 ## 0.2.0（2026-11-30）
 
 功能升级：采集改为「候选审阅」，长任务后台化，增加 schema v2/迁移/分页/设置，身份候选与简报分节编辑。0.1.1 的安全修复全部包含在本版。
