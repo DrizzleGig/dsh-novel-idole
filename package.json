@@ -30,7 +30,8 @@
     "test": "node --test test/*.test.mjs",
     "check": "node --test test/*.test.mjs && node scripts/check-remote-contract.mjs",
     "check:contract": "node scripts/check-remote-contract.mjs",
-    "smoke:summary": "node scripts/smoke-summarizer.mjs"
+    "smoke:summary": "node scripts/smoke-summarizer.mjs",
+    "smoke:host": "node scripts/smoke-host.mjs"
   },
   "keywords": [
     "dsh",
