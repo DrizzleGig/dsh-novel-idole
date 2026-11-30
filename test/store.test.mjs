@@ -152,6 +152,20 @@ test("two store instances do not lose index entries", async () => {
   }
 });
 
+test("dead-owner lock file is reclaimed", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const project = await store.createProject({ title: "死锁恢复" });
+    const lockDir = path.join(dir, ".dsh-novel-idole", "locks");
+    await fs.mkdir(lockDir, { recursive: true });
+    await fs.writeFile(path.join(lockDir, "assets-index.lock"), "dead-owner 999999 2026-01-01T00:00:00Z\n", "utf8");
+    await store.putAssets(project.projectId, [asset(project.projectId, "L1", "恢复写入")]);
+    assert.equal((await store.listAssets(project.projectId)).length, 1);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("paginated assets are stable across insert and filter changes are rejected", async () => {
   const { dir, store } = await tempStore();
   try {

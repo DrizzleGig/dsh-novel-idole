@@ -8,14 +8,14 @@
 
 - **Watchlist 早停**：`collectBilibili` 接受 `sincePublishedAt`，整页都早于水位即停止；微博已有同类早停；全网按已入库/候选 URL 去重，整页都是已知链接即停止。
 - **分段索引分页读**：`readAssetPage` 按 manifest 从新到旧只读所需月份分段，`listAssetsPage` 不再每次加载全部素材索引；写入仍是全量重写，留 0.2.2 优化。
-- **跨进程锁**：`withWorkspaceLock` 在进程内队列外增加 `.dsh-novel-idole/locks/*.lock` 文件锁（`wx` 创建、30 秒 stale、8 秒等待）；两个 DSH 进程写同一工作区不再只靠进程内 Map。
+- **跨进程锁**：`withWorkspaceLock` 在进程内队列外增加 `.dsh-novel-idole/locks/*.lock` 文件锁（owner token、10 秒 heartbeat、30 秒 stale、8 秒等待）；释放只删自己的锁，dead PID 立即回收，stale 用 rename 回收避免误删新锁。
 - **迁移故障保护**：备份目录创建失败统一包装为 `MIGRATION_FAILED`；启动时恢复最新未完成 journal（projects/jobs/settings/projects.json，删 meta）后重试；坏 JSON/权限错误不再被吞掉。
-- **旧会话/来源**：迁移恢复测试覆盖「失败→修备份→重启恢复」。
+- **B 站排序**：搜索 URL 加 `order=pubdate`，早停依赖平台按发布时间倒序；未在真实站点验证。
 
 ### 验证
 
-- 76/76 单测通过；`npm run check`（测试 + 契约自检）通过；契约 53 descriptors。
-- `npm pack --dry-run`：42 文件 / 99.0 kB。
+- 77/77 单测通过；`npm run check`（测试 + 契约自检）通过；契约 53 descriptors。
+- `npm pack --dry-run`：42 文件 / 99.5 kB。
 
 ## 0.2.0（2026-11-30）
 
