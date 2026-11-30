@@ -15,7 +15,7 @@
 
 - 96/96 单测通过；`npm run check` 通过（61 descriptors / 49 client calls）。
 - `npm run smoke:summary`：gzip / bomb-limit / 429-degrade 全 ok（模拟）。
-- `npm pack --dry-run`：46 文件 / 120.7 kB。
+- `npm pack --dry-run`：46 文件 / 120.8 kB。
 
 ### 已知限制
 
