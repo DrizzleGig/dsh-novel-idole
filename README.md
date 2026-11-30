@@ -82,8 +82,11 @@ npm i dsh-novel-idole
 
 Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.2.1）
+## 已知限制（0.2.2）
 
+- 0.2.2 新增：同人雷达 2.0（Tag 归一/别名、共现、烂梗/空白点、样本说明）与可选摘要器（默认关闭，key 只从环境变量读取，失败降级）。
+- 雷达 UI 只展示第一页 10 条；无加载更多/别名编辑 UI；AO3 日期/状态提取未修。
+- 摘要器 endpoint 仅做 HTTPS/本机同步校验，未做 DNS pinning/重定向拒绝；无真实供应商长测；摘要不自动写 brief。
 - 0.2.1 已修：微博/B 站时间水位整页早停、全网已知 URL 整页早停、分段索引只读所需月份、跨进程文件锁、迁移备份失败保护与启动恢复。
 - 全网搜索没有发布日期，时间水位为空；Watchlist 只按 URL 去重早停，不能按发布时间判断新旧。
 - 分段索引写入仍全量重写，性能优化留 0.2.2。
@@ -100,7 +103,7 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 
 ## 共同作者
 
-0.2.1 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
+0.2.2 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
 
 ## 喜欢它？
 

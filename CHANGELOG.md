@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.2.2（2026-11-30）
+
+同人雷达 2.0 + 可选摘要器。
+
+### 新增
+
+- **雷达 2.0**：Tag 归一/别名（内置 + 本地覆盖）、原始变体保留、90 天/状态筛选、频次/共现/support/expected/lift、烂梗/空白点候选、rareTags、样本/日期回退/未来日期告警、snapshotId 与专用分页。
+- **雷达接口**：`fanworkRadar`、`getRadarAliases`、`saveRadarAliases`（revision CAS）；Host `idole_fanwork_stats`、别名读写。
+- **同人页雷达卡**：有效样本/完结/连载、top tags、烂梗/空白点、警告；「填入简报」追加 radar 分节（幂等，带 snapshotId/证据）。
+- **简报保护**：分节 `locked/origin/sourceSnapshotId/radarEvidence`；`setBriefSectionLock` CAS。
+- **可选摘要器**：默认关闭；key 只存环境变量名；HTTPS endpoint 校验、输入白名单/URL 清洗/截断、Chat Completions、map-reduce、逐 sourceToken 校验、失败降级；`summaries/` 结果存储与 UI 查看。
+- Host：`idole_summarize`、`idole_get_summary`、`idole_list_summaries`、`idole_apply_brief_radar`、`idole_set_brief_section_lock`。
+
+### 验证
+
+- 89/89 单测通过；`npm run check` 通过（61 descriptors / 47 client calls）。
+- `npm pack --dry-run`：45 文件 / 114.7 kB。
+
+### 已知限制
+
+- 雷达 UI 只展示第一页 10 条，无加载更多/别名编辑 UI；AO3 日期/状态提取未修。
+- 摘要器 endpoint 仅做同步 HTTPS/本机校验，未做 DNS pinning/重定向拒绝；无真实供应商长测。
+- 摘要结果不自动写 brief；部分失败保留已通过条目，整体标 degraded。
+- 真实站点/宿主长测后置。
+
 ## 0.2.1（2026-11-30）
 
 0.2.0 的稳定性补丁：Watchlist 早停、分段索引分页读、跨进程锁、迁移故障保护。
