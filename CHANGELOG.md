@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 0.3.1（2026-11-30）
+
+媒体/豆瓣/本地 OCR-ASR 骨架 + 风控状态基础；不发布，发布留到下一版本。
+
+### 新增
+
+- **媒体逐项下载**：`lib/media.mjs`、Host `idole_download_media`；只写项目 `media/`；≤6 项、图片 10MB/音频 50MB、MIME+魔数、超时/取消/逐项状态。
+- **素材 media schema**：保留 `localPath/bytes/contentType/downloadedAt`（此前 media 恒空）。
+- **豆瓣单页解析**：`lib/adapters/douban.mjs` + `collectWebUrl` 集成；title/meta/rating/summary/excerpts/degraded。
+- **本地 OCR/ASR 骨架**：`lib/localextract.mjs`、Host `idole_extract_text`；默认关闭、env 命令+参数数组、路径守卫、120s 超时、输出上限、失败降级；不联网、不写文件。
+- **风控状态基础**：`lib/collect-state.mjs` 状态枚举/游标决策；微博空转发、B 站空评论返回 `ok_empty`。
+
+### 验证
+
+- 111/111 单测通过；61 descriptors / 49 client calls。
+- `npm pack --dry-run`：50 文件 / 128.2 kB。
+
+### 已知限制
+
+- 状态枚举/游标尚未接入 service/watchlist；仅适配器返回状态与纯函数测试。
+- OCR/ASR 只做命令骨架，真实工具执行/结果缓存留 0.3.2。
+- 媒体下载未接 UI；无真实站点长测。
+- 真实 TLS/宿主/供应商后置。
+
 ## 0.3.0（2026-11-30）
 
 平台扩展第一批 + 0.2.4 限制收口；不发布，发布留到下一版本。
