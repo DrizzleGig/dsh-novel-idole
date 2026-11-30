@@ -197,7 +197,7 @@ test("transport retries the next pinned address without re-resolving DNS", async
       let errorHandler = null;
       opts.lookup("api.test", { all: false }, (error, address) => pinned.push(address));
       if (requests === 1) {
-        return { on(event, handler) { if (event === "error") errorHandler = handler; }, end() { setImmediate(() => errorHandler?.(new Error("refused"))); } };
+        return { on(event, handler) { if (event === "error") setImmediate(() => handler(new Error("refused"))); }, end() {} };
       }
       setImmediate(() => onResponse({ statusCode: 200, headers: {}, on() {} }));
       return { on() {}, end() {} };
