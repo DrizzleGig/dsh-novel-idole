@@ -94,3 +94,26 @@ test("media downloader rejects HTML and oversized files", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("media downloader rejects a MIME/magic mismatch", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-media-"));
+  const store = new IdoleStore(dir);
+  await store.init();
+  try {
+    const project = await store.createProject({ title: "媒体" });
+    const projectId = project.projectId;
+    const stored = await store.putAssets(projectId, [{ projectId, url: "https://example.com/a", text: "a", media: [{ url: "https://example.com/a" }] }]);
+    const assetId = stored.added[0].assetId;
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const result = await downloadAssetMedia({
+      store,
+      projectId,
+      assetId,
+      indices: [0],
+      fetchImpl: async () => new Response(png, { status: 200, headers: { "content-type": "image/jpeg" } }),
+    });
+    assert.equal(result.results[0].status, "mime-mismatch");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
