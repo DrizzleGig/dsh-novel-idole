@@ -71,6 +71,9 @@ window.__ModuleLoader__.load({
         invoke("fanworkRadar", [param("options", obj)]),
         invoke("getRadarAliases", []),
         invoke("saveRadarAliases", [param("options", obj)]),
+        invoke("startSummarize", [param("options", obj)]),
+        invoke("getSummary", [param("options", obj)]),
+        invoke("listSummaries", [param("options", obj)]),
         invoke("deleteFanwork", [param("options", obj)]),
         invoke("brief", [param("options", obj)]),
         invoke("saveBrief", [param("options", obj)]),
@@ -266,6 +269,7 @@ window.__ModuleLoader__.load({
       const [fanworks, setFanworks] = React.useState([]);
       const [fanStats, setFanStats] = React.useState(null);
       const [radar, setRadar] = React.useState(null);
+      const [summaryNotice, setSummaryNotice] = React.useState("");
       const [jobs, setJobs] = React.useState([]);
       const [sources, setSources] = React.useState([]);
       const [brief, setBrief] = React.useState(null);
@@ -304,6 +308,11 @@ window.__ModuleLoader__.load({
           candidateDays: 14,
           adultEnabled: false,
           adultIntimacy: "blocked",
+          summarizerEnabled: false,
+          summarizerEndpoint: "",
+          summarizerModel: "",
+          summarizerKeyRef: "IDOLE_SUMMARIZER_API_KEY",
+          summarizerTimeoutMs: 15000,
           disclaimerAck: false,
         },
       });
@@ -351,6 +360,11 @@ window.__ModuleLoader__.load({
             candidateDays: settings.retention?.candidateDays ?? prev.settings.candidateDays,
             adultEnabled: Boolean(settings.adult?.enabled),
             adultIntimacy: settings.adult?.intimacy || "blocked",
+            summarizerEnabled: Boolean(settings.summarizer?.enabled),
+            summarizerEndpoint: settings.summarizer?.endpoint || "",
+            summarizerModel: settings.summarizer?.model || "",
+            summarizerKeyRef: settings.summarizer?.keyRef || "IDOLE_SUMMARIZER_API_KEY",
+            summarizerTimeoutMs: settings.summarizer?.timeoutMs || 15000,
             disclaimerAck: Boolean(settings.disclaimerAckAt),
           },
         }));
@@ -584,6 +598,20 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const summarizeFanwork = async (fanwork) => {
+        setSummaryNotice("");
+        const value = await run(async () => unwrap(await remote.startSummarize(sessionId, {
+          projectId,
+          sourceRefs: [{ kind: "fanwork", id: fanwork.fanworkId }],
+        })));
+        if (!value) return;
+        if (value.status === "queued") {
+          setSummaryNotice(`摘要任务已启动：${value.jobId}`);
+          return;
+        }
+        setSummaryNotice(value.warnings?.[0]?.message || (value.status === "disabled" ? "摘要器未开启，去设置里启用并配置 key 环境变量。" : `摘要未启动：${value.reasonCode || value.status}`));
+      };
+
       const scanFanworks = async () => {
         const urls = splitList(form.fanwork.urls);
         if (urls.length !== 1) { setError("一次只支持一个 AO3/LOFTER 链接；多个请拆开扫描。"); return; }
@@ -731,6 +759,13 @@ window.__ModuleLoader__.load({
           adult: {
             enabled: Boolean(form.settings.adultEnabled),
             intimacy: form.settings.adultIntimacy === "allowed" ? "allowed" : "blocked",
+          },
+          summarizer: {
+            enabled: Boolean(form.settings.summarizerEnabled),
+            endpoint: form.settings.summarizerEndpoint,
+            model: form.settings.summarizerModel,
+            keyRef: form.settings.summarizerKeyRef,
+            timeoutMs: Number(form.settings.summarizerTimeoutMs) || 15000,
           },
           disclaimerAckAt: form.settings.disclaimerAck ? new Date().toISOString() : "",
         })), "设置已保存");
@@ -1249,6 +1284,7 @@ window.__ModuleLoader__.load({
             radar.blankSpots.slice(0, 5).map((item) => h("div", { key: item.key, style: S.sub }, `${item.a} + ${item.b} · 共现 ${item.count} 次 · 期望 ${item.expected?.toFixed?.(2) ?? item.expected}`)),
           ) : null,
         ) : null,
+        summaryNotice ? h("div", { style: S.notice }, summaryNotice) : null,
         fanStats?.topTags?.length ? h(Card, { title: "高频 tag", sub: "来自已收录作品的元数据。" },
           h("div", { style: { ...S.row } }, fanStats.topTags.map((item) => h("span", { key: item.tag, style: { ...S.chip, background: C.soft, color: C.muted } }, `${item.tag} ${item.count}`))),
         ) : null,
@@ -1257,6 +1293,7 @@ window.__ModuleLoader__.load({
             h("div", { style: { ...S.row, justifyContent: "space-between" } },
               h("a", { href: work.url, target: "_blank", rel: "noreferrer", style: { ...S.link, fontWeight: 600 } }, work.title),
               h("span", { style: S.sub }, work.platform),
+              h(Button, { kind: "ghost", onClick: () => summarizeFanwork(work), disabled: busy }, "摘要"),
             ),
             h("div", { style: S.sub }, [work.author, work.pairing, work.rating, work.wordCount ? `${work.wordCount} 词` : ""].filter(Boolean).join(" · ")),
             work.tags?.length ? h("div", { style: { ...S.row, marginTop: 3 } }, work.tags.slice(0, 8).map((tag) => h("span", { key: tag, style: { ...S.chip, background: C.soft, color: C.muted } }, tag))) : null,
@@ -1313,6 +1350,19 @@ window.__ModuleLoader__.load({
             h(Field, { label: "日志保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.logDays, onChange: (e) => setFormPart("settings", { logDays: e.target.value }) })),
             h(Field, { label: "缓存保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.cacheDays, onChange: (e) => setFormPart("settings", { cacheDays: e.target.value }) })),
             h(Field, { label: "候选保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.candidateDays, onChange: (e) => setFormPart("settings", { candidateDays: e.target.value }) })),
+          ),
+          h("div", { style: { ...S.softCard, marginTop: 6 } },
+            h("label", { style: { ...S.row, cursor: "pointer" } },
+              h("input", { type: "checkbox", checked: Boolean(form.settings.summarizerEnabled), onChange: (e) => setFormPart("settings", { summarizerEnabled: e.target.checked }) }),
+              h("span", null, "可选摘要器（默认关闭）"),
+            ),
+            h("div", { style: { ...S.sub, marginTop: 2 } }, "只发送已入库条目的短片段；key 只从环境变量读取，不写入本插件。"),
+            form.settings.summarizerEnabled ? h("div", null,
+              h(Field, { label: "OpenAI 兼容 API base（https）" }, h("input", { style: S.input, value: form.settings.summarizerEndpoint, onChange: (e) => setFormPart("settings", { summarizerEndpoint: e.target.value }), placeholder: "https://api.example.com/v1" })),
+              h(Field, { label: "模型名" }, h("input", { style: S.input, value: form.settings.summarizerModel, onChange: (e) => setFormPart("settings", { summarizerModel: e.target.value }), placeholder: "供应商模型名" })),
+              h(Field, { label: "Key 环境变量名" }, h("input", { style: S.input, value: form.settings.summarizerKeyRef, onChange: (e) => setFormPart("settings", { summarizerKeyRef: e.target.value }) })),
+              h(Field, { label: "超时 ms" }, h("input", { style: S.input, type: "number", min: 1000, max: 60000, value: form.settings.summarizerTimeoutMs, onChange: (e) => setFormPart("settings", { summarizerTimeoutMs: e.target.value }) })),
+            ) : null,
           ),
           h("div", { style: { ...S.softCard, marginTop: 6 } },
             h("label", { style: { ...S.row, cursor: "pointer" } },

@@ -831,6 +831,48 @@ const tools = [
     }),
   },
   {
+    name: "idole_summarize",
+    description: "启动可选摘要任务（默认关闭，需本地配置 endpoint/model/keyRef 环境变量）；只接受已入库素材/候选/同人 ID，不接收任意正文或 URL。",
+    parameters: {
+      type: "object",
+      properties: {
+        dir: dirParam,
+        projectId: { type: "string" },
+        sourceRefs: { type: "array", items: { type: "object", additionalProperties: true } },
+      },
+      required: ["dir", "projectId", "sourceRefs"],
+      additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.startSummarize(args);
+    }),
+  },
+  {
+    name: "idole_get_summary",
+    description: "读取一条摘要记录（含逐条来源引用、状态与降级原因）。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, summaryId: { type: "string" } }, required: ["dir", "projectId", "summaryId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.getSummary(args);
+    }),
+  },
+  {
+    name: "idole_list_summaries",
+    description: "列出摘要记录（最近优先）。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, limit: { type: "number" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const dir = await requireDir(args, exec);
+      const service = await serviceFor(dir, exec);
+      return service.listSummaries(args);
+    }),
+  },
+  {
     name: "idole_brief",
     description: "生成写前简报（确定性、带引用）：人物/时间线/CP/说法/同人/可写方向/缺口/边界。",
     parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
