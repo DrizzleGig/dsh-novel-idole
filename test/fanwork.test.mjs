@@ -62,6 +62,13 @@ test("AO3 date is interpreted as a UTC calendar day", () => {
   assert.equal(parseAo3Date("2026-12-01", new Date("2026-12-01T00:00:00Z")).value, "2026-12-01T00:00:00.000Z");
 });
 
+test("AO3 date pure function supports an explicit IANA timezone", () => {
+  const now = new Date("2026-11-30T16:30:00Z");
+  assert.equal(parseAo3Date("2026-12-01", { now, timeZone: "Asia/Shanghai" }).future, false);
+  assert.equal(parseAo3Date("2026-12-01", { now, timeZone: "UTC" }).future, true);
+  assert.throws(() => parseAo3Date("2026-12-01", { now, timeZone: "Not/AZone" }), /IANA/);
+});
+
 test("parseFanworkHtml falls back for unknown platforms", () => {
   const work = parseFanworkHtml("<html><head><title>某页</title><meta name='description' content='描述'></head></html>", "https://example.test/post/1");
   assert.equal(work.platform, "web");

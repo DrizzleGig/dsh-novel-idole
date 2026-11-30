@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.3.0（2026-11-30）
+
+平台扩展第一批 + 0.2.4 限制收口；不发布，发布留到下一版本。
+
+### 新增
+
+- **微博热搜**：`collectWeiboHot` 抓公开热搜榜；kind `hot`；来源/排名/热度字段；同人页/采集页可选「热搜榜」。
+- **B 站评论**：`collectBilibiliComments` 通过公开 view/reply API 拉单视频评论；kind `comments`；作者/点赞/楼层/视频链接；采集页可选「评论区」。
+- **豆瓣单页**：`detectPlatform` 已识别 douban；走既有 `collectWebUrl` 单页抓取（不做分页/登录绕过）。
+- **可配置上限**：摘要 `maxRawBytes/maxDecodedBytes/maxIpAttempts` settings 字段（默认 256KiB/1MiB/3），callChat/transport 读取。
+- **AO3 IANA 纯函数**：`parseAo3Date(value,{now,timeZone})`；生产仍 UTC；非法时区报错。
+
+### 验证
+
+- 99/99 单测通过；61 descriptors / 49 client calls。
+- `npm pack --dry-run`：46 文件 / 122.5 kB。
+- 新增：热搜夹具、B 站评论夹具、AO3 IANA 边界；无真实站点/宿主长测。
+
+### 已知限制
+
+- 微博热搜依赖页面 DOM；B 站评论依赖公开 API，登录墙/风控会降级。
+- 豆瓣仅单页，未做条目字段专用解析；平台识别已支持。
+- 本地 HTTPS 真实 TLS mock 仍未落地（安全策略拦截 PFX）；smoke 为 transport 级。
+- 真实站点/宿主/供应商长测后置。
+
 ## 0.2.4（2026-11-30）
 
 0.2.3 剩余限制收口；不发布，发布留到下一版本。

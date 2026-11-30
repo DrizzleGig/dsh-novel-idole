@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       ],
     };
 
-    const VERSION = "0.2.4";
+    const VERSION = "0.3.0";
     const C = {
       bg: "var(--dsw-alias-bg-l0,#f7f6f2)",
       card: "var(--dsw-alias-bg-l1,#ffffff)",
@@ -1084,6 +1084,7 @@ window.__ModuleLoader__.load({
               h("option", { value: "supertopic" }, "超话"),
               h("option", { value: "post" }, "帖子详情"),
               h("option", { value: "comments" }, "评论"),
+              h("option", { value: "hot" }, "热搜榜"),
             )),
             h(Field, { label: "目标" }, h("input", { style: S.input, value: form.collect.target, placeholder: form.collect.kind === "user" ? "微博 uid 或主页链接" : form.collect.kind === "supertopic" ? "100808 超话链接/ID" : "关键词 / 帖子链接", onChange: (e) => setFormPart("collect", { target: e.target.value }) })),
           ),
@@ -1102,6 +1103,7 @@ window.__ModuleLoader__.load({
               h(Field, { label: "B 站" }, h("select", { style: S.input, value: form.collect.biliKind, onChange: (e) => setFormPart("collect", { biliKind: e.target.value }) },
                 h("option", { value: "search" }, "搜索视频"),
                 h("option", { value: "video" }, "视频详情"),
+                h("option", { value: "comments" }, "评论区"),
               )),
               h(Button, { onClick: () => collect({ platform: "bilibili", kind: form.collect.biliKind }) }, "采 B 站"),
               h(Button, { kind: "ghost", onClick: () => saveCurrentSource({ platform: "bilibili", kind: form.collect.biliKind }), disabled: busy }, "存为关注源"),

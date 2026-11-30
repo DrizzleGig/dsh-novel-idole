@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildWeiboTarget, extractMblogs, weiboMblogToAsset, collectWeibo } from "../lib/adapters/weibo.mjs";
+import { buildWeiboTarget, extractMblogs, weiboMblogToAsset, collectWeibo, collectWeiboHot } from "../lib/adapters/weibo.mjs";
 
 const payload = {
   ok: 1,
@@ -67,6 +67,25 @@ test("weiboMblogToAsset maps evidence fields", () => {
   assert.equal(asset.media.length, 1);
   assert.equal(asset.classification, "official");
   assert.equal(asset.projectId, "p_x");
+});
+
+test("collectWeiboHot maps public hot-search rows", async () => {
+  let navigated = 0;
+  const browser = {
+    async navigate() { navigated += 1; },
+    async evaluate() {
+      return [
+        { rank: "1", title: "测试热搜一", url: "https://s.weibo.com/weibo?q=%23测试热搜一%23", hot: "100万" },
+        { rank: "2", title: "测试热搜二", url: "https://s.weibo.com/weibo?q=%23测试热搜二%23", hot: "80万" },
+      ];
+    },
+  };
+  const result = await collectWeiboHot({ browser, projectId: "p_x", limit: 1, budget: { check() {} } });
+  assert.equal(navigated, 1);
+  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets[0].kind, "hot");
+  assert.equal(result.assets[0].author.name, "微博热搜");
+  assert.match(result.assets[0].text, /测试热搜一/);
 });
 
 test("collectWeibo stops at the watermark and keeps only new posts", async () => {
