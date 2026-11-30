@@ -15,7 +15,7 @@
 ### 验证
 
 - 114/114 单测通过；61 descriptors / 49 client calls。
-- `npm pack --dry-run`：50 文件 / 128.6 kB。
+- `npm pack --dry-run`：50 文件 / 128.7 kB。
 
 ### 已知限制
 
