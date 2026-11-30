@@ -151,7 +151,7 @@ test("compressed responses are decoded and decompression is bounded", async () =
     fetchImpl: async () => new Response(gzipSync(Buffer.alloc(2 * 1024 * 1024)), { status: 200, headers: { "content-encoding": "gzip" } }),
   });
   assert.equal(bomb.ok, false);
-  assert.equal(bomb.reason, "response-too-large");
+  assert.equal(bomb.reason, "decoded-response-too-large");
   const zstd = await callChat({
     config,
     key: "k",
