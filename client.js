@@ -585,7 +585,7 @@ window.__ModuleLoader__.load({
         if (busy) return;
         const pid = projectRef.current;
         const cfg = { ...form.collect, ...override };
-        if (!cfg.target.trim()) { setError("先填采集目标（关键词/UID/超话/链接）。"); return; }
+        if (!cfg.target.trim() && !(cfg.platform === "weibo" && cfg.kind === "hot")) { setError("先填采集目标（关键词/UID/超话/链接）。"); return; }
         setBusy(true);
         setError("");
         try {

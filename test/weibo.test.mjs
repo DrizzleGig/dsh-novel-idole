@@ -72,7 +72,7 @@ test("weiboMblogToAsset maps evidence fields", () => {
 test("collectWeiboReposts maps public repost rows", async () => {
   const browser = {
     async fetchJson() {
-      return { data: { data: [
+      return { ok: 1, data: { data: [
         { id: 1, text: "转发内容", created_at: "2026-11-29", user: { id: 2, screen_name: "转发者" }, attitudes_count: 4 },
       ] } };
     },
@@ -101,6 +101,21 @@ test("collectWeiboHot maps public hot-search rows", async () => {
   assert.equal(result.assets[0].kind, "hot");
   assert.equal(result.assets[0].author.name, "微博热搜");
   assert.match(result.assets[0].text, /测试热搜一/);
+});
+
+test("hot-search identities are stable and distinct", async () => {
+  const browser = {
+    async navigate() {},
+    async evaluate() {
+      return [
+        { rank: "1", title: "话题甲", url: "https://s.weibo.com/weibo?q=%23话题甲%23", hot: "1" },
+        { rank: "2", title: "话题乙", url: "https://s.weibo.com/weibo?q=%23话题乙%23", hot: "2" },
+      ];
+    },
+  };
+  const result = await collectWeiboHot({ browser, projectId: "p_x", limit: 10, budget: { check() {} } });
+  assert.notEqual(result.assets[0].platformId, result.assets[1].platformId);
+  assert.notEqual(result.assets[0].canonicalUrl, result.assets[1].canonicalUrl);
 });
 
 test("collectWeibo stops at the watermark and keeps only new posts", async () => {

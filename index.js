@@ -64,7 +64,7 @@ function guarded(fn) {
 
 const projectId = { type: "string", description: "项目 ID（p_ 开头）" };
 const platformEnum = ["weibo", "bilibili", "web", "ao3", "lofter", "jjwxc", "fanwork"];
-const kindEnum = ["search", "user", "supertopic", "post", "comments", "video", "url"];
+const kindEnum = ["search", "user", "supertopic", "post", "comments", "repost", "hot", "video", "url"];
 
 const tools = [
   {
@@ -346,7 +346,7 @@ const tools = [
   },
   {
     name: "idole_collect",
-    description: "单目标采集：微博搜索/主页/超话/帖子/评论，B 站搜索/视频，全网搜索/单 URL，AO3/LOFTER 单链接。默认人工在环、低频限量。",
+    description: "单目标采集：微博搜索/主页/超话/帖子/评论/热搜/转发，B 站搜索/视频/评论，全网搜索/单 URL，AO3/LOFTER 单链接。默认人工在环、低频限量。",
     parameters: {
       type: "object",
       properties: {
@@ -360,7 +360,7 @@ const tools = [
         pages: { type: "number" },
         limit: { type: "number" },
       },
-      required: ["dir", "projectId", "platform", "kind", "target"],
+      required: ["dir", "projectId", "platform", "kind"],
       additionalProperties: false,
     },
     output,

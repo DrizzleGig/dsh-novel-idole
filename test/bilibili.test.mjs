@@ -106,15 +106,17 @@ test("bilibili search stops at the watermark", async () => {  const newTime = Ma
 test("bilibili comments map public replies", async () => {
   const browser = {
     async fetchJson(url) {
-      if (url.includes("/view?")) return { data: { aid: 123, bvid: "BVtest" } };
-      return { data: { replies: [
+      if (url.includes("/view?")) return { code: 0, data: { aid: 123, bvid: "BVtest" } };
+      return { code: 0, data: { replies: [
         { rpid: 9, ctime: 1760000000, like: 3, member: { mid: 7, uname: "观众" }, content: { message: "评论一" } },
+        { rpid: 10, ctime: 1760000000, like: 2, member: { mid: 8, uname: "观众二" }, content: { message: "评论二" } },
       ] } };
     },
   };
   const result = await collectBilibiliComments({ browser, projectId: "p_x", target: "BVtest", pages: 1, limit: 10, budget: { check() {} } });
-  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets.length, 2);
   assert.equal(result.assets[0].kind, "comment");
   assert.equal(result.assets[0].author.name, "观众");
   assert.match(result.assets[0].url, /BVtest/);
+  assert.notEqual(result.assets[0].canonicalUrl, result.assets[1].canonicalUrl);
 });

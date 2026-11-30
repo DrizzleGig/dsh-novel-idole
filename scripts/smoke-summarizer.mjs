@@ -17,7 +17,7 @@ async function run() {
   const ok = await callChat({ config, key: "mock-key", messages: [], transport: async () => response({ encoding: "gzip", body: gzipSync(payload) }) });
   results.push(["gzip", ok.ok === true]);
   const bomb = await callChat({ config, key: "mock-key", messages: [], transport: async () => response({ encoding: "gzip", body: gzipSync(Buffer.alloc(2 * 1024 * 1024)) }) });
-  results.push(["bomb-limit", bomb.ok === false && bomb.reason === "response-too-large"]);
+  results.push(["bomb-limit", bomb.ok === false && bomb.reason === "decoded-response-too-large"]);
   const rate = await callChat({ config, key: "mock-key", messages: [], transport: async () => response({ status: 429, body: "{}" }) });
   results.push(["429-degrade", rate.ok === false && rate.reason === "rate-limit"]);
   let failed = 0;

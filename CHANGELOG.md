@@ -14,9 +14,9 @@
 
 ### 验证
 
-- 100/100 单测通过；61 descriptors / 49 client calls。
+- 101/101 单测通过；61 descriptors / 49 client calls。
 - `npm run smoke:host`：项目/状态/雷达/数据边界 4/4（模拟）。
-- `npm pack --dry-run`：46 文件 / 123.4 kB。
+- `npm pack --dry-run`：46 文件 / 123.7 kB。
 - 新增：热搜夹具、B 站评论夹具、AO3 IANA 边界；无真实站点/宿主长测。
 
 ### 已知限制
