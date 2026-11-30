@@ -61,9 +61,10 @@ test("date fallback and future dates are reported", () => {
     work(1, ["A"], { updatedAt: "bad-date" }),
     work(2, ["B"], { updatedAt: "2027-01-01T00:00:00.000Z" }),
     work(3, ["C"], { updatedAt: "2026-11-01T00:00:00.000Z" }),
+    work(4, ["D"], { updatedAt: "", dateWarnings: ["ao3-date-future"], capturedAt: "2026-11-20T00:00:00.000Z" }),
   ], { asOf });
   assert.equal(stats.dateFallbackCount, 1);
-  assert.equal(stats.futureDateCount, 1);
+  assert.equal(stats.futureDateCount, 2);
   assert.equal(stats.taggedSampleCount, 2);
   assert.ok(stats.warnings.some((item) => item.code === "date-fallback"));
   assert.ok(stats.warnings.some((item) => item.code === "date-future"));

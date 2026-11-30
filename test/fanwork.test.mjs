@@ -49,6 +49,10 @@ test("parseAo3Html maps chapters, future and invalid dates", () => {
     <dd class="status">Completed: 2026-02-30</dd></dl></body></html>`, "https://archiveofourown.org/works/4");
   assert.equal(bad.updatedAt, "");
   assert.ok(bad.dateWarnings.includes("ao3-date-invalid"));
+  const substring = parseAo3Html(`<html><body><h2 class="title">T</h2><dl class="stats">
+    <dd class="status">Completed: 2026-11-300</dd></dl></body></html>`, "https://archiveofourown.org/works/5");
+  assert.equal(substring.updatedAt, "");
+  assert.ok(substring.dateWarnings.includes("ao3-date-invalid"));
 });
 
 test("parseFanworkHtml falls back for unknown platforms", () => {

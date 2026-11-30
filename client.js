@@ -274,6 +274,7 @@ window.__ModuleLoader__.load({
       const [radarItems, setRadarItems] = React.useState([]);
       const [radarCursor, setRadarCursor] = React.useState("");
       const [radarHasMore, setRadarHasMore] = React.useState(false);
+      const radarRef = React.useRef("");
       const [aliasText, setAliasText] = React.useState("");
       const [aliasRevision, setAliasRevision] = React.useState(1);
       const [summaryNotice, setSummaryNotice] = React.useState("");
@@ -427,6 +428,7 @@ window.__ModuleLoader__.load({
         setFanStats(fan.stats || null);
         setRadar(unwrap(radarValue));
         const radarData = unwrap(radarValue);
+        radarRef.current = radarData.snapshotId || "";
         setRadarItems(radarData.items || []);
         setRadarCursor(radarData.nextCursor || "");
         setRadarHasMore(Boolean(radarData.hasMore));
@@ -627,6 +629,7 @@ window.__ModuleLoader__.load({
       const loadMoreRadar = async () => {
         if (!radarHasMore || !radarCursor || !radar) return;
         const pid = projectId;
+        const snapshot = radar.snapshotId;
         const value = await run(async () => unwrap(await remote.fanworkRadar(sessionId, {
           projectId,
           view: "tags",
@@ -636,7 +639,7 @@ window.__ModuleLoader__.load({
           window: radar.scope?.window || "90d",
           status: radar.scope?.status || "all",
         })));
-        if (!value || projectRef.current !== pid) return;
+        if (!value || projectRef.current !== pid || radarRef.current !== snapshot) return;
         setRadarItems((prev) => {
           const seen = new Set(prev.map((item) => item.key || item.tag));
           return [...prev, ...(value.items || []).filter((item) => !seen.has(item.key || item.tag))];
