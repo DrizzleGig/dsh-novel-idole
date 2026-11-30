@@ -1084,6 +1084,7 @@ window.__ModuleLoader__.load({
               h("option", { value: "supertopic" }, "超话"),
               h("option", { value: "post" }, "帖子详情"),
               h("option", { value: "comments" }, "评论"),
+              h("option", { value: "repost" }, "转发"),
               h("option", { value: "hot" }, "热搜榜"),
             )),
             h(Field, { label: "目标" }, h("input", { style: S.input, value: form.collect.target, placeholder: form.collect.kind === "user" ? "微博 uid 或主页链接" : form.collect.kind === "supertopic" ? "100808 超话链接/ID" : "关键词 / 帖子链接", onChange: (e) => setFormPart("collect", { target: e.target.value }) })),

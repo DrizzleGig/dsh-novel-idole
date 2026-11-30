@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **微博热搜**：`collectWeiboHot` 抓公开热搜榜；kind `hot`；来源/排名/热度字段；同人页/采集页可选「热搜榜」。
+- **微博热搜/转发**：`collectWeiboHot` 抓公开热搜榜；`collectWeiboReposts` 拉单条公开微博转发；kind `hot`/`repost`；来源/排名/热度字段；采集页可选「热搜榜」「转发」。
 - **B 站评论**：`collectBilibiliComments` 通过公开 view/reply API 拉单视频评论；kind `comments`；作者/点赞/楼层/视频链接；采集页可选「评论区」。
 - **豆瓣单页**：`detectPlatform` 已识别 douban；走既有 `collectWebUrl` 单页抓取（不做分页/登录绕过）。
 - **可配置上限**：摘要 `maxRawBytes/maxDecodedBytes/maxIpAttempts` settings 字段（默认 256KiB/1MiB/3），callChat/transport 读取。
@@ -14,8 +14,8 @@
 
 ### 验证
 
-- 99/99 单测通过；61 descriptors / 49 client calls。
-- `npm pack --dry-run`：46 文件 / 122.5 kB。
+- 100/100 单测通过；61 descriptors / 49 client calls。
+- `npm pack --dry-run`：46 文件 / 123.3 kB。
 - 新增：热搜夹具、B 站评论夹具、AO3 IANA 边界；无真实站点/宿主长测。
 
 ### 已知限制

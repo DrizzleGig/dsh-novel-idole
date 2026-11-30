@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildWeiboTarget, extractMblogs, weiboMblogToAsset, collectWeibo, collectWeiboHot } from "../lib/adapters/weibo.mjs";
+import { buildWeiboTarget, extractMblogs, weiboMblogToAsset, collectWeibo, collectWeiboHot, collectWeiboReposts } from "../lib/adapters/weibo.mjs";
 
 const payload = {
   ok: 1,
@@ -67,6 +67,21 @@ test("weiboMblogToAsset maps evidence fields", () => {
   assert.equal(asset.media.length, 1);
   assert.equal(asset.classification, "official");
   assert.equal(asset.projectId, "p_x");
+});
+
+test("collectWeiboReposts maps public repost rows", async () => {
+  const browser = {
+    async fetchJson() {
+      return { data: { data: [
+        { id: 1, text: "转发内容", created_at: "2026-11-29", user: { id: 2, screen_name: "转发者" }, attitudes_count: 4 },
+      ] } };
+    },
+  };
+  const result = await collectWeiboReposts({ browser, projectId: "p_x", target: "https://m.weibo.cn/status/ABC123", limit: 10, budget: { check() {} } });
+  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets[0].kind, "repost");
+  assert.equal(result.assets[0].author.name, "转发者");
+  assert.match(result.assets[0].text, /转发内容/);
 });
 
 test("collectWeiboHot maps public hot-search rows", async () => {
