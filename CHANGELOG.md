@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.2.4（2026-11-30）
+
+0.2.3 剩余限制收口；不发布，发布留到下一版本。
+
+### 修复
+
+- **压缩响应**：支持 gzip/deflate/br 解压，解压后上限 1 MiB；超限/损坏/未知编码降级（`response-too-large` / `unsupported-content-encoding`）。
+- **多公网 IP 重试**：transport 最多尝试 3 个已校验公网地址；每次固定 IP，不重新解析；单次 3s、总 8s 预算；全失败降级。
+- **本地 smoke**：`scripts/smoke-summarizer.mjs`（`npm run smoke:summary`），模拟 gzip、解压炸弹、429；输出标「模拟」，不访问真实供应商。
+- **AO3 时区**：明确 UTC 日历日口径；导出 `parseAo3Date(value, now)` 并补跨日测试。
+
+### 验证
+
+- 96/96 单测通过；`npm run check` 通过（61 descriptors / 49 client calls）。
+- `npm run smoke:summary`：gzip / bomb-limit / 429-degrade 全 ok（模拟）。
+- `npm pack --dry-run`：46 文件 / 120.2 kB。
+
+### 已知限制
+
+- 解压上限 1 MiB 固定；超限降级，不重试更大限额。
+- 多 IP 重试最多 3 个地址、总 8s；单 IP 黑洞可能耗尽预算。
+- smoke 是本地 mock，不是真实供应商/宿主/站点长测。
+
 ## 0.2.3（2026-11-30）
 
 0.2.2 已知限制收口：摘要传输安全、雷达 UI 分页/别名、AO3 日期状态。

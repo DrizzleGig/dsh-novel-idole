@@ -82,14 +82,13 @@ npm i dsh-novel-idole
 
 Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.2.3）
+## 已知限制（0.2.4）
 
-- 0.2.3 新增：摘要响应流式 256KiB 限额、endpoint DNS pinning/禁重定向、雷达加载更多/别名编辑、AO3 日期/状态/章节解析。
-- 摘要请求只接受 identity 编码；压缩响应会降级，后续再加解压限额。
-- DNS pinning 固定首个公网地址，单 IP 失败即降级；不自动换地址。
-- 雷达别名作用于当前工作区全部项目；只影响归一，不改原始标签。
-- 真实登录、真实站点、真实宿主、真实摘要供应商长测仍未验收。
-- 0.2.2 已修：同人雷达 2.0、可选摘要器、简报锁定/填入、配置/取消/快照修复。
+- 0.2.4 新增：摘要 gzip/deflate/br 解压后 1 MiB 限额、多公网 IP 有界重试、本地 mock smoke、AO3 UTC 日期口径。
+- 解压上限固定 1 MiB；超限降级，不自动提高。
+- 多 IP 最多 3 个地址、总 8s；单 IP 黑洞可能耗尽预算。
+- smoke 是本地模拟，不是真实供应商/宿主/站点长测。
+- 0.2.3 已修：流式 256KiB、DNS pinning/禁重定向、雷达分页/别名、AO3 严格日期/状态。
 - 全网搜索没有发布日期，时间水位为空；Watchlist 只按 URL 去重早停，不能按发布时间判断新旧。
 - 分段索引写入仍全量重写，性能优化留 0.2.2。
 - 0.2.0 的候选/后台 Job/Watchlist/身份/简报/migration 以单测和 fixture 为主；真实登录、真实站点长测仍未验收。
@@ -105,7 +104,7 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 
 ## 共同作者
 
-0.2.3 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
+0.2.4 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
 
 ## 喜欢它？
 

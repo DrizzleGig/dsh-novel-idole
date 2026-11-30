@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync, brotliCompressSync } from "node:zlib";
 import { IdoleStore } from "../lib/store.mjs";
 import { IdoleService } from "../lib/service.mjs";
 import {
@@ -126,6 +127,40 @@ test("streaming response over 256KiB is rejected without text()", async () => {
   assert.equal(result.reason, "response-too-large");
 });
 
+test("compressed responses are decoded and decompression is bounded", async () => {
+  const config = { endpoint: "https://api.test/v1", model: "m", timeoutMs: 5000, maxOutputTokens: 100 };
+  const payload = JSON.stringify({ choices: [{ message: { content: "{\"items\":[]}" } }] });
+  const gzip = await callChat({
+    config,
+    key: "k",
+    messages: [],
+    fetchImpl: async () => new Response(gzipSync(payload), { status: 200, headers: { "content-encoding": "gzip" } }),
+  });
+  assert.equal(gzip.ok, true);
+  const br = await callChat({
+    config,
+    key: "k",
+    messages: [],
+    fetchImpl: async () => new Response(brotliCompressSync(payload), { status: 200, headers: { "content-encoding": "br" } }),
+  });
+  assert.equal(br.ok, true);
+  const bomb = await callChat({
+    config,
+    key: "k",
+    messages: [],
+    fetchImpl: async () => new Response(gzipSync(Buffer.alloc(2 * 1024 * 1024)), { status: 200, headers: { "content-encoding": "gzip" } }),
+  });
+  assert.equal(bomb.ok, false);
+  assert.equal(bomb.reason, "response-too-large");
+  const zstd = await callChat({
+    config,
+    key: "k",
+    messages: [],
+    fetchImpl: async () => new Response("{}", { status: 200, headers: { "content-encoding": "zstd" } }),
+  });
+  assert.equal(zstd.reason, "unsupported-content-encoding");
+});
+
 test("DNS pinning rejects private answers and pins one public address", async () => {
   await assert.rejects(
     () => resolvePublicAddresses("api.test", { resolveHost: async () => [{ address: "10.0.0.1", family: 4 }] }),
@@ -146,4 +181,31 @@ test("DNS pinning rejects private answers and pins one public address", async ()
   options.lookup("api.test", { all: false }, (error, address, family) => { pinned = { error, address, family }; });
   assert.equal(pinned.address, "93.184.216.34");
   assert.equal(pinned.family, 4);
+});
+
+test("transport retries the next pinned address without re-resolving DNS", async () => {
+  let lookups = 0;
+  let requests = 0;
+  const pinned = [];
+  const transport = createHttpsTransport({
+    resolveHost: async () => {
+      lookups += 1;
+      return [{ address: "93.184.216.1", family: 4 }, { address: "93.184.216.2", family: 4 }];
+    },
+    requestHttps: (opts, onResponse) => {
+      requests += 1;
+      let errorHandler = null;
+      opts.lookup("api.test", { all: false }, (error, address) => pinned.push(address));
+      if (requests === 1) {
+        return { on(event, handler) { if (event === "error") errorHandler = handler; }, end() { setImmediate(() => errorHandler?.(new Error("refused"))); } };
+      }
+      setImmediate(() => onResponse({ statusCode: 200, headers: {}, on() {} }));
+      return { on() {}, end() {} };
+    },
+  });
+  const response = await transport({ url: "https://api.test/v1/chat/completions", headers: {}, body: "{}" });
+  assert.equal(response.status, 200);
+  assert.equal(lookups, 1);
+  assert.equal(requests, 2);
+  assert.deepEqual(pinned, ["93.184.216.1", "93.184.216.2"]);
 });

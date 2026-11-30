@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAo3Html, parseLofterHtml, parseFanworkHtml, fanworkStats } from "../lib/adapters/fanwork.mjs";
+import { parseAo3Html, parseAo3Date, parseLofterHtml, parseFanworkHtml, fanworkStats } from "../lib/adapters/fanwork.mjs";
 
 const ao3Html = `
 <html><head><title>测试作品 - AO3</title></head><body>
@@ -53,6 +53,13 @@ test("parseAo3Html maps chapters, future and invalid dates", () => {
     <dd class="status">Completed: 2026-11-300</dd></dl></body></html>`, "https://archiveofourown.org/works/5");
   assert.equal(substring.updatedAt, "");
   assert.ok(substring.dateWarnings.includes("ao3-date-invalid"));
+});
+
+test("AO3 date is interpreted as a UTC calendar day", () => {
+  assert.equal(parseAo3Date("2026-11-30", new Date("2026-11-30T23:59:59Z")).value, "2026-11-30T00:00:00.000Z");
+  assert.equal(parseAo3Date("2026-11-30", new Date("2026-11-29T23:59:59Z")).future, true);
+  assert.equal(parseAo3Date("2026-12-01", new Date("2026-11-30T23:59:59Z")).future, true);
+  assert.equal(parseAo3Date("2026-12-01", new Date("2026-12-01T00:00:00Z")).value, "2026-12-01T00:00:00.000Z");
 });
 
 test("parseFanworkHtml falls back for unknown platforms", () => {

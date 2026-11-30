@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       ],
     };
 
-    const VERSION = "0.2.3";
+    const VERSION = "0.2.4";
     const C = {
       bg: "var(--dsw-alias-bg-l0,#f7f6f2)",
       card: "var(--dsw-alias-bg-l1,#ffffff)",
