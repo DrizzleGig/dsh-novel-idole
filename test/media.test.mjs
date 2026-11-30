@@ -69,6 +69,22 @@ test("media downloader does not write after cancellation", async () => {
   }
 });
 
+test("media downloader rejects non-HTTPS URLs", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-media-"));
+  const store = new IdoleStore(dir);
+  await store.init();
+  try {
+    const project = await store.createProject({ title: "媒体" });
+    const projectId = project.projectId;
+    const stored = await store.putAssets(projectId, [{ projectId, url: "http://example.com/a.png", text: "图", media: [{ url: "http://example.com/a.png" }] }]);
+    const assetId = stored.added[0].assetId;
+    const result = await downloadAssetMedia({ store, projectId, assetId, indices: [0], fetchImpl: async () => { throw new Error("must not fetch"); } });
+    assert.equal(result.results[0].status, "rejected_url");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("media downloader rejects HTML and oversized files", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "idole-media-"));
   const store = new IdoleStore(dir);

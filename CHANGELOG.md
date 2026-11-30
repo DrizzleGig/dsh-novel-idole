@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **媒体逐项下载**：`lib/media.mjs`、Host `idole_download_media`；只写项目 `media/`；≤6 项、图片 10MB/音频 50MB、MIME+魔数+类型一致、流式限额读取、超时/取消/逐项状态；取消联动 AbortController，`.part` 写入后确认未取消再 rename，取消不再提交素材。
+- **媒体逐项下载**：`lib/media.mjs`、Host `idole_download_media`；仅 HTTPS、只写项目 `media/`；≤6 项、图片 10MB/音频 50MB、MIME+魔数+类型一致、流式限额读取、超时/取消/逐项状态；取消联动 AbortController，`.part` 写入后确认未取消再 rename，取消不再提交素材。
 - **素材 media schema**：保留 `localPath/bytes/contentType/downloadedAt`（此前 media 恒空）。
 - **豆瓣单页解析**：`lib/adapters/douban.mjs` + `collectWebUrl` 集成；title/meta/rating/summary/excerpts/degraded。
 - **本地 OCR/ASR 骨架**：`lib/localextract.mjs`、Host `idole_extract_text`；默认关闭、env 命令+参数数组、路径守卫；**0.3.1 零子进程执行**（返回 `execution_deferred_0_3_2`），真实执行/结果缓存留 0.3.2。
@@ -14,7 +14,7 @@
 
 ### 验证
 
-- 113/113 单测通过；61 descriptors / 49 client calls。
+- 114/114 单测通过；61 descriptors / 49 client calls。
 - `npm pack --dry-run`：50 文件 / 128.6 kB。
 
 ### 已知限制
