@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.2.3（2026-11-30）
+
+0.2.2 已知限制收口：摘要传输安全、雷达 UI 分页/别名、AO3 日期状态。
+
+### 修复
+
+- **摘要流式限额**：按字节读取响应，超过 262144 字节立即 abort/取消 reader；`Content-Length` 可提前拒绝；不再完整 `response.text()` 后检查。
+- **Endpoint DNS pinning**：`node:https` + 请求专属 `lookup` 固定一个已校验公网 IP；保留原域名 Host/SNI/证书；禁自动重定向；全部 A/AAAA 含私网/本机即拒绝。
+- **摘要编码**：请求 `Accept-Encoding: identity`；非 identity 响应降级为 `unsupported-content-encoding`（保留为已知限制）。
+- **雷达 UI**：首屏 10 条 + 「加载更多」；设置页 Tag 别名编辑（`原标签 => 归一标签`），保存后刷新雷达；跨 Store 别名 CAS 加工作区锁。
+- **AO3 日期/状态**：严格 `YYYY-MM-DD`、未来/坏日期置空+告警；`Completed`/`Updated`/章节数推断 complete/ongoing/unknown；冲突证据 unknown；`chapterCurrent/chapterTotal/dateWarnings` 入库。
+- **B 站/微博/全网** 既有早停保持；`snapshot contentDigest` 纳入新增字段。
+
+### 验证
+
+- 93/93 单测通过；`npm run check` 通过（61 descriptors / 49 client calls）。
+- `npm pack --dry-run`：46 文件 / 118.5 kB。
+- 新增：流式超限、DNS 私网拒绝/固定地址、AO3 未来/坏日期/章节冲突、别名 CAS；真实站点/宿主/供应商仍后置。
+
+### 已知限制
+
+- 不支持压缩响应（identity only）；真实供应商可能返回 gzip，需后续加解压限额。
+- DNS pinning 只固定首个公网地址；单 IP 失败即降级，不自动换地址。
+- 真实站点/宿主/供应商长测未做；AO3 时区边界仍需真实验收。
+
 ## 0.2.2（2026-11-30）
 
 同人雷达 2.0 + 可选摘要器。

@@ -7,10 +7,12 @@ import { IdoleStore } from "../lib/store.mjs";
 import { IdoleService } from "../lib/service.mjs";
 import {
   buildSummarySources,
+  callChat,
   normalizeEndpoint,
   parseSummaryPayload,
   summarizeConfig,
 } from "../lib/summarizer/index.mjs";
+import { createHttpsTransport, resolvePublicAddresses } from "../lib/summarizer/transport.mjs";
 
 test("summarizer input strips URLs and parses only known tokens", () => {
   const built = buildSummarySources([
@@ -114,4 +116,34 @@ test("summary config defaults are bounded", () => {
   assert.equal(config.timeoutMs, 60000);
   assert.equal(config.maxItems, 30);
   assert.equal(config.mapBatch, 1);
+});
+
+test("streaming response over 256KiB is rejected without text()", async () => {
+  const config = { endpoint: "https://api.test/v1", model: "m", timeoutMs: 5000, maxOutputTokens: 100 };
+  const fetchImpl = async () => new Response("x".repeat(262145), { status: 200, headers: { "content-type": "application/json" } });
+  const result = await callChat({ config, key: "k", messages: [], fetchImpl });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "response-too-large");
+});
+
+test("DNS pinning rejects private answers and pins one public address", async () => {
+  await assert.rejects(
+    () => resolvePublicAddresses("api.test", { resolveHost: async () => [{ address: "10.0.0.1", family: 4 }] }),
+    /本机\/内网/,
+  );
+  let options = null;
+  const transport = createHttpsTransport({
+    resolveHost: async () => [{ address: "93.184.216.34", family: 4 }],
+    requestHttps: (opts, onResponse) => {
+      options = opts;
+      setImmediate(() => onResponse({ statusCode: 200, headers: {}, on() {} }));
+      return { on() {}, end() {} };
+    },
+  });
+  await transport({ url: "https://api.test/v1/chat/completions", headers: {}, body: "{}" });
+  assert.equal(options.servername, "api.test");
+  let pinned = null;
+  options.lookup("api.test", { all: false }, (error, address, family) => { pinned = { error, address, family }; });
+  assert.equal(pinned.address, "93.184.216.34");
+  assert.equal(pinned.family, 4);
 });

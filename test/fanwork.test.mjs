@@ -25,8 +25,30 @@ test("parseAo3Html extracts metadata", () => {
   assert.equal(work.wordCount, 1234);
   assert.equal(work.stats.kudos, 56);
   assert.equal(work.status, "complete");
+  assert.equal(work.updatedAt, "2026-01-01T00:00:00.000Z");
   assert.match(work.excerpt, /摘要/);
   assert.ok(work.tags.includes("娱乐圈AU"));
+});
+
+test("parseAo3Html maps chapters, future and invalid dates", () => {
+  const base = (status, chapters) => `<html><body><h2 class="title">T</h2><dl class="stats">
+    <dt class="status">${status}</dt><dd class="status">2026-01-01</dd>
+    <dd class="chapters">${chapters}</dd></dl></body></html>`;
+  const ongoing = parseAo3Html(base("Updated:", "3/10"), "https://archiveofourown.org/works/1");
+  assert.equal(ongoing.status, "ongoing");
+  assert.equal(ongoing.chapterCurrent, 3);
+  assert.equal(ongoing.chapterTotal, 10);
+  const conflict = parseAo3Html(base("Completed:", "3/10"), "https://archiveofourown.org/works/2");
+  assert.equal(conflict.status, "unknown");
+  const future = parseAo3Html(`<html><body><h2 class="title">T</h2><dl class="stats">
+    <dt class="status">Completed:</dt><dd class="status">2999-01-01</dd></dl></body></html>`, "https://archiveofourown.org/works/3");
+  assert.equal(future.updatedAt, "");
+  assert.ok(future.dateWarnings.includes("ao3-date-future"));
+  assert.equal(future.status, "complete");
+  const bad = parseAo3Html(`<html><body><h2 class="title">T</h2><dl class="stats">
+    <dd class="status">Completed: 2026-02-30</dd></dl></body></html>`, "https://archiveofourown.org/works/4");
+  assert.equal(bad.updatedAt, "");
+  assert.ok(bad.dateWarnings.includes("ao3-date-invalid"));
 });
 
 test("parseFanworkHtml falls back for unknown platforms", () => {

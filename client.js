@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       ],
     };
 
-    const VERSION = "0.2.2";
+    const VERSION = "0.2.3";
     const C = {
       bg: "var(--dsw-alias-bg-l0,#f7f6f2)",
       card: "var(--dsw-alias-bg-l1,#ffffff)",
@@ -271,6 +271,11 @@ window.__ModuleLoader__.load({
       const [fanworks, setFanworks] = React.useState([]);
       const [fanStats, setFanStats] = React.useState(null);
       const [radar, setRadar] = React.useState(null);
+      const [radarItems, setRadarItems] = React.useState([]);
+      const [radarCursor, setRadarCursor] = React.useState("");
+      const [radarHasMore, setRadarHasMore] = React.useState(false);
+      const [aliasText, setAliasText] = React.useState("");
+      const [aliasRevision, setAliasRevision] = React.useState(1);
       const [summaryNotice, setSummaryNotice] = React.useState("");
       const [summaries, setSummaries] = React.useState([]);
       const [summaryDetail, setSummaryDetail] = React.useState(null);
@@ -377,7 +382,7 @@ window.__ModuleLoader__.load({
         setProjectId(nextPid);
         if (!nextPid) {
           setSubjects([]); setCps([]); setAssets([]); setClaims([]); setEvents([]); setMoments([]);
-          setFanworks([]); setFanStats(null); setRadar(null); setSummaries([]); setSummaryDetail(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
+          setFanworks([]); setFanStats(null); setRadar(null); setRadarItems([]); setRadarCursor(""); setRadarHasMore(false); setSummaries([]); setSummaryDetail(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
           setCandidateNext(""); setCandidateHasMore(false);
           setPhase("ready");
           return true;
@@ -392,7 +397,7 @@ window.__ModuleLoader__.load({
           remote.listFanworks(sessionId, { projectId: nextPid }),
           remote.listJobs(sessionId, { projectId: nextPid }),
           remote.listSources(sessionId, { projectId: nextPid }),
-          remote.fanworkRadar(sessionId, { projectId: nextPid, limit: 10 }),
+          remote.fanworkRadar(sessionId, { projectId: nextPid, view: "tags", limit: 10 }),
           remote.listSummaries(sessionId, { projectId: nextPid, limit: 20 }),
         ]);
         if (seq !== loadSeq.current) return false;
@@ -421,6 +426,15 @@ window.__ModuleLoader__.load({
         setFanworks(loadedFanworks);
         setFanStats(fan.stats || null);
         setRadar(unwrap(radarValue));
+        const radarData = unwrap(radarValue);
+        setRadarItems(radarData.items || []);
+        setRadarCursor(radarData.nextCursor || "");
+        setRadarHasMore(Boolean(radarData.hasMore));
+        try {
+          const aliases = unwrap(await remote.getRadarAliases(sessionId));
+          setAliasRevision(aliases.revision || 1);
+          setAliasText((aliases.entries || []).map((entry) => `${entry.from} => ${entry.to}`).join("\n"));
+        } catch { /* 别名读取失败不阻塞主界面 */ }
         setSummaries(unwrap(summaryValue).summaries || []);
         setJobs(loadedJobs);
         setSources(loadedSources);
@@ -607,6 +621,41 @@ window.__ModuleLoader__.load({
         } finally {
           setBusy(false);
         }
+      };
+
+      const loadMoreRadar = async () => {
+        if (!radarHasMore || !radarCursor || !radar) return;
+        const value = await run(async () => unwrap(await remote.fanworkRadar(sessionId, {
+          projectId,
+          view: "tags",
+          limit: 10,
+          cursor: radarCursor,
+          asOf: radar.asOf,
+          window: radar.scope?.window || "90d",
+          status: radar.scope?.status || "all",
+        })));
+        if (!value) return;
+        setRadarItems((prev) => {
+          const seen = new Set(prev.map((item) => item.key || item.tag));
+          return [...prev, ...(value.items || []).filter((item) => !seen.has(item.key || item.tag))];
+        });
+        setRadarCursor(value.nextCursor || "");
+        setRadarHasMore(Boolean(value.hasMore));
+      };
+
+      const saveAliases = async () => {
+        const lines = String(aliasText || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        const entries = [];
+        for (const line of lines) {
+          const parts = line.split("=>").map((item) => item.trim());
+          if (parts.length !== 2 || !parts[0] || !parts[1]) { setError(`别名行格式应为「原标签 => 归一标签」：${line}`); return; }
+          entries.push({ from: parts[0], to: parts[1] });
+        }
+        const value = await run(async () => unwrap(await remote.saveRadarAliases(sessionId, { expectedRevision: aliasRevision, entries })), "别名已保存");
+        if (!value) return;
+        setAliasRevision(value.revision || aliasRevision + 1);
+        setAliasText((value.entries || []).map((entry) => `${entry.from} => ${entry.to}`).join("\n"));
+        await loadAll();
       };
 
       const loadSummaryDetail = async (summaryId) => {
@@ -1320,9 +1369,10 @@ window.__ModuleLoader__.load({
             )),
           ),
           (radar.warnings || []).length ? h("div", { style: { ...S.sub, marginBottom: 6 } }, radar.warnings.map((item) => item.message).join(" ")) : null,
-          (radar.tags || []).length ? h("div", { style: { ...S.row, marginBottom: 6 } },
-            radar.tags.slice(0, 12).map((item) => h("span", { key: item.key || item.tag, style: { ...S.chip, background: C.soft, color: C.muted } }, `${item.tag} ${item.count}`)),
+          (radarItems || []).length ? h("div", { style: { ...S.row, marginBottom: 6 } },
+            radarItems.map((item) => h("span", { key: item.key || item.tag, style: { ...S.chip, background: C.soft, color: C.muted } }, `${item.tag} ${item.count}`)),
           ) : null,
+          radarHasMore ? h(Button, { kind: "ghost", onClick: loadMoreRadar, disabled: busy }, "加载更多") : h("div", { style: S.sub }, radarItems.length ? "已全部显示" : "当前范围暂无雷达结果"),
           (radar.cliches || []).length ? h("div", { style: S.softCard },
             h("div", { style: { fontWeight: 600 } }, "高频组合候选（烂梗预警）"),
             radar.cliches.slice(0, 5).map((item) => h("div", { key: item.key, style: S.sub }, `${item.a} + ${item.b} · ${item.count} 次 · lift ${item.lift?.toFixed?.(2) ?? item.lift}`)),
@@ -1424,6 +1474,12 @@ window.__ModuleLoader__.load({
               h(Field, { label: "Key 环境变量名" }, h("input", { style: S.input, value: form.settings.summarizerKeyRef, onChange: (e) => setFormPart("settings", { summarizerKeyRef: e.target.value }) })),
               h(Field, { label: "超时 ms" }, h("input", { style: S.input, type: "number", min: 1000, max: 60000, value: form.settings.summarizerTimeoutMs, onChange: (e) => setFormPart("settings", { summarizerTimeoutMs: e.target.value }) })),
             ) : null,
+          ),
+          h("div", { style: { ...S.softCard, marginTop: 6 } },
+            h("div", { style: { fontWeight: 600 } }, "雷达 Tag 别名（当前工作区）"),
+            h("div", { style: { ...S.sub, marginTop: 2 } }, "每行「原标签 => 归一标签」；只影响雷达归一，不改原始标签。"),
+            h("textarea", { style: { ...S.textarea, minHeight: 72 }, value: aliasText, onChange: (e) => setAliasText(e.target.value), placeholder: "happy ending => HE" }),
+            h(Button, { kind: "ghost", onClick: saveAliases, disabled: busy, style: { marginTop: 4 } }, "保存别名"),
           ),
           h("div", { style: { ...S.softCard, marginTop: 6 } },
             h("label", { style: { ...S.row, cursor: "pointer" } },

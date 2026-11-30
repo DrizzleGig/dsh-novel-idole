@@ -1,6 +1,6 @@
 {
   "name": "dsh-novel-idole",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "DSH 小说插件·偶像二创：明星/CP 资料工作台。登录态采集微博/全网/B 站/同人链接，整理有出处的素材、时间线、CP 档案、同人雷达与写前简报；只写 .dsh-novel-idole/，默认人工在环、低频限量。",
   "type": "module",
   "main": "index.js",
