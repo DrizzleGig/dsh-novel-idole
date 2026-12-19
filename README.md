@@ -1,10 +1,8 @@
 # 偶像二创资料工作台 · DSH Novel Idole
 
-[![npm](https://img.shields.io/npm/v/dsh-novel-idole?label=npm&color=orange)](https://www.npmjs.com/package/dsh-novel-idole)
-
-[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-
-[![GitHub Stars](https://img.shields.io/github/stars/DrizzleGig/dsh-novel-idole?style=social)](https://github.com/DrizzleGig/dsh-novel-idole)
+[![npm](https://img.shields.io/npm/v/dsh-novel-idole.svg)](https://www.npmjs.com/package/dsh-novel-idole)
+[![license](https://img.shields.io/npm/l/dsh-novel-idole.svg)](https://github.com/DrizzleGig/dsh-novel-idole/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/DrizzleGig/dsh-novel-idole.svg?style=social)](https://github.com/DrizzleGig/dsh-novel-idole/stargazers)
 
 **明星 / CP 二创资料工作台**（DSH 插件）。输入明星或 CP，插件在使用者本人登录的浏览器里采集微博等平台的公开内容，结合全网搜索、B 站、同人链接与手工投喂，整理成有出处、可核对、可删除的资料库；再生成时间线、CP 档案、同人雷达与写前简报。
 
@@ -82,18 +80,17 @@ npm i dsh-novel-idole
 
 Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_download_media`、`idole_extract_text`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.3.1）
+## 已知限制（0.3.2）
 
-- 0.3.1 新增：媒体逐项下载（Host）、豆瓣单页专用解析、本地 OCR/ASR 骨架（默认关闭、0.3.1 零执行）、风控状态与空页游标基础。
 - 媒体下载未接 UI；只支持单素材选择，尚未做 20 项批量 Job、`mediaId`/journal 恢复。
-- OCR/ASR 只做本地命令骨架，真实执行/缓存留 0.3.2；未配置时完全跳过。
-- 状态枚举/游标决策已有纯函数与空页保持，尚未完整接入 watchlist/平台风控冻结。
+- OCR/ASR 仅提供配置，本版不会执行本地识别命令。
+- 后台批量采集或关注源检查遇到限流、风控或登录要求时，只跳过本批次同平台的后续任务。
 - 微博热搜/转发、B 站评论依赖公开页面/API，登录墙/风控会降级。
 - 豆瓣仅单页、已登录 capture；匿名临时上下文未做。
 - 本地 HTTPS 真实 TLS mock 未落地；smoke 为 transport/宿主级模拟。
 - 真实站点、宿主、供应商长测后置。
 - 全网搜索没有发布日期，时间水位为空；Watchlist 只按 URL 去重早停，不能按发布时间判断新旧。
-- 分段索引写入仍全量重写，性能优化留 0.2.2。
+- 分段索引写入仍全量重写。
 - 0.2.0 的候选/后台 Job/Watchlist/身份/简报/migration 以单测和 fixture 为主；真实登录、真实站点长测仍未验收。
 - 迁移恢复、跨进程锁、EACCES/磁盘满等故障未在真实进程/文件系统故障下长测。
 - 0.1.1 已修：URL 清洗、浏览器 stop 核验 PID、LOFTER 嵌套正文、B 站字幕失败告警、侧栏竞态、契约自检、跨实例取消、轻量 SSRF。
@@ -112,7 +109,7 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 
 ## 共同作者
 
-0.3.1 共同作者：[MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
+[@MiyueWinter](https://github.com/MiyueWinter) —— 文案、测试、设计与开发。
 
 ## 喜欢它？
 

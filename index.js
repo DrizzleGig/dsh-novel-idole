@@ -5,6 +5,7 @@
  * `<workspace>/.dsh-novel-idole/`; this plugin never writes another
  * novel plugin's directory and never edits prose.
  */
+import { publicData } from "./lib/core/url.mjs";
 import path from "node:path";
 import { access } from "node:fs/promises";
 import { IdoleStore } from "./lib/store.mjs";
@@ -56,9 +57,9 @@ async function serviceFor(dir, exec) {
 function guarded(fn) {
   return async (args, exec) => {
     try {
-      return { ok: true, ...(await fn(args ?? {}, exec)) };
+      return publicData({ ok: true, ...(await fn(args ?? {}, exec)) });
     } catch (error) {
-      return asErrorPayload(error);
+      return publicData(asErrorPayload(error));
     }
   };
 }
@@ -868,7 +869,7 @@ const tools = [
   },
   {
     name: "idole_summarize",
-    description: "启动可选摘要任务（默认关闭，需本地配置 endpoint/model/keyRef 环境变量）；只接受已入库素材/候选/同人 ID，不接收任意正文或 URL。",
+    description: "启动可选摘要任务（默认关闭，需本地配置 endpoint/model/keyRef 环境变量）；仅处理已入库且通过检查的素材和同人，候选 ID 必须已入库，不接收任意正文或 URL。",
     parameters: {
       type: "object",
       properties: {
@@ -1060,7 +1061,7 @@ const tools = [
     description: "新增/更新关注源：platform/kind/url/title。",
     parameters: {
       type: "object",
-      properties: { dir: dirParam, projectId: { type: "string" }, sourceId: { type: "string" }, platform: { type: "string" }, kind: { type: "string" }, url: { type: "string" }, title: { type: "string" }, enabled: { type: "boolean" } },
+      properties: { dir: dirParam, projectId: { type: "string" }, sourceId: { type: "string" }, platform: { type: "string" }, kind: { type: "string" }, engine: { type: "string" }, type: { type: "string" }, url: { type: "string" }, title: { type: "string" }, enabled: { type: "boolean" } },
       required: ["dir", "projectId", "url"],
       additionalProperties: false,
     },

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { hasJob } from "../lib/job-runner.mjs";
 import { IdoleStore } from "../lib/store.mjs";
 import { IdoleService } from "../lib/service.mjs";
 
@@ -141,12 +142,18 @@ test("startCollect returns immediately and persists a job", async () => {
     assert.equal(started.status, "queued");
 
     let job = null;
-    for (let i = 0; i < 20; i += 1) {
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       job = (await service.jobStatus({ jobId: started.jobId })).job;
       if (["failed", "interrupted", "succeeded"].includes(job.status)) break;
     }
+    while (hasJob(dir, started.jobId) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(hasJob(dir, started.jobId), false);
     assert.equal(job.status, "failed");
+    assert.equal((await service.jobStatus({ jobId: started.jobId })).job.status, "failed");
     assert.match(job.error, /不支持的采集平台/);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

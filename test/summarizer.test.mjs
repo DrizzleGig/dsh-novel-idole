@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { gzipSync, brotliCompressSync } from "node:zlib";
+import { hasJob } from "../lib/job-runner.mjs";
 import { IdoleStore } from "../lib/store.mjs";
 import { IdoleService } from "../lib/service.mjs";
 import {
@@ -74,12 +75,16 @@ test("service summarizes an asset with a stub endpoint", async () => {
     const started = await service.startSummarize({ projectId, sourceRefs: [{ kind: "asset", id: stored.added[0].assetId }] });
     assert.equal(started.status, "queued");
     assert.ok(started.jobId);
-    let summaries = [];
-    for (let i = 0; i < 60; i += 1) {
-      summaries = (await service.listSummaries({ projectId })).summaries;
-      if (summaries.length) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
+    // The result file is published before the job's final write. Wait for both.
+    const deadline = Date.now() + 30000;
+    while (hasJob(dir, started.jobId) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 20));
     }
+    assert.equal(hasJob(dir, started.jobId), false);
+    const { job } = await service.jobStatus({ jobId: started.jobId });
+    assert.equal(job.status, "succeeded");
+    const { summaries } = await service.listSummaries({ projectId });
+    assert.equal(summaries[0]?.summaryId, job.summaryId);
     assert.equal(summaries.length, 1);
     const detail = await service.getSummary({ projectId, summaryId: summaries[0].summaryId });
     assert.equal(detail.summary.status, "ok");

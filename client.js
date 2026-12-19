@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       ],
     };
 
-    const VERSION = "0.3.1";
+    const VERSION = "0.3.2";
     const C = {
       bg: "var(--dsw-alias-bg-l0,#f7f6f2)",
       card: "var(--dsw-alias-bg-l1,#ffffff)",
@@ -331,7 +331,9 @@ window.__ModuleLoader__.load({
       const flash = (message) => { setNotice(message); setTimeout(() => setNotice(""), 2800); };
       const loadSeq = React.useRef(0);
       const projectRef = React.useRef("");
-      const briefDirtyRef = React.useRef(false);
+      const drafts = React.useRef(new Map());
+      const [pendingSwitch, setPendingSwitch] = React.useState("");
+      const [assetNext, setAssetNext] = React.useState("");
 
       const run = async (fn, success = "") => {
         setBusy(true);
@@ -378,6 +380,11 @@ window.__ModuleLoader__.load({
             disclaimerAck: Boolean(settings.disclaimerAckAt),
           },
         }));
+        if (nextPid !== projectRef.current) {
+          setBrief(drafts.current.get(nextPid) || null);
+          setSelectedAsset(null);
+          setAssetNext("");
+        }
         projectRef.current = nextPid;
         setData({ ...status, project: selectedProject });
         setProjectId(nextPid);
@@ -418,6 +425,7 @@ window.__ModuleLoader__.load({
         setSubjects(loadedSubjects);
         setCps(loadedCps);
         setAssets(loadedAssets);
+        setAssetNext(unwrap(assetValue).nextCursor || "");
         setCandidates(loadedCandidates);
         setCandidateNext(candidatePage.nextCursor || "");
         setCandidateHasMore(Boolean(candidatePage.hasMore));
@@ -448,12 +456,12 @@ window.__ModuleLoader__.load({
           if (briefList.length) {
             const latest = unwrap(await remote.getBrief(sessionId, { projectId: nextPid, briefId: briefList[0].briefId })).brief;
             if (seq !== loadSeq.current) return false;
-            if (!briefDirtyRef.current) setBrief(latest);
+            setBrief(drafts.current.get(nextPid) || latest);
           } else {
-            setBrief(null);
+            setBrief(drafts.current.get(nextPid) || null);
           }
         } catch {
-          if (seq === loadSeq.current) setBrief(null);
+          if (seq === loadSeq.current) setBrief(drafts.current.get(nextPid) || null);
         }
         setData((prev) => prev ? {
           ...prev,
@@ -486,7 +494,11 @@ window.__ModuleLoader__.load({
       }, [projectId]);
 
       const switchProject = async (pid) => {
-        setSelectedAsset(null);
+        if (!pid || pid === projectId) return;
+        if (drafts.current.has(projectId)) {
+          setPendingSwitch(pid);
+          return;
+        }
         await run(() => loadAll(pid));
       };
 
@@ -558,12 +570,14 @@ window.__ModuleLoader__.load({
         if (!target) { setError("先填采集目标，再保存为关注源。"); return; }
         const platform = override.platform || form.collect.platform;
         const rawKind = override.kind || form.collect.kind;
-        const kind = platform === "weibo" ? (rawKind === "post" ? "search" : rawKind) : rawKind;
+        const kind = rawKind;
         const value = await run(async () => unwrap(await remote.saveSource(sessionId, {
           projectId,
           platform,
           kind,
           url: target,
+          engine: form.collect.engine,
+          type: form.collect.type,
           title: target.slice(0, 80),
         })), "已保存关注源");
         if (value) await loadAll();
@@ -606,7 +620,7 @@ window.__ModuleLoader__.load({
             const current = unwrap(await remote.jobStatus(sessionId, { jobId: started.jobId })).job;
             if (projectRef.current !== pid) break;
             setJobs((prev) => [current, ...prev.filter((item) => item.jobId !== current.jobId)].slice(0, 6));
-            if (["succeeded", "failed", "cancelled", "needs-login", "rate-limited", "blocked", "interrupted"].includes(current.status)) {
+            if (["succeeded", "window-incomplete", "failed", "cancelled", "needs-login", "rate-limited", "blocked", "interrupted"].includes(current.status)) {
               finalJob = current;
               break;
             }
@@ -671,6 +685,7 @@ window.__ModuleLoader__.load({
       };
 
       const applyRadarToBrief = async () => {
+        if (drafts.current.has(projectId)) { setError("请先保存分节编辑。"); return; }
         if (!brief?.briefId) { setError("先生成一份简报，再填入雷达快照。"); return; }
         const value = await run(async () => unwrap(await remote.applyBriefRadar(sessionId, {
           projectId,
@@ -681,7 +696,7 @@ window.__ModuleLoader__.load({
           window: radar?.scope?.window || "90d",
           status: radar?.scope?.status || "all",
         })));
-        if (!value) return;
+        if (!value || projectRef.current !== projectId || drafts.current.has(projectId)) return;
         setBrief(value.brief);
         flash(value.alreadyApplied ? "该雷达快照已在简报中" : "已填入雷达快照");
       };
@@ -710,7 +725,7 @@ window.__ModuleLoader__.load({
             break;
           }
           if (!job) break;
-          if (["succeeded", "failed", "cancelled", "interrupted"].includes(job.status)) {
+          if (["succeeded", "partial", "rate-limited", "failed", "cancelled", "interrupted"].includes(job.status)) {
             setSummaryNotice(job.summary || job.error || `摘要任务：${job.status}`);
             await loadAll();
             break;
@@ -794,46 +809,58 @@ window.__ModuleLoader__.load({
       };
 
       const generateBrief = async () => {
+        if (drafts.current.has(projectId)) { setError("请先保存分节编辑。"); return; }
         const value = await run(async () => unwrap(await remote.brief(sessionId, { projectId })), "简报已生成");
-        if (!value) return;
-        briefDirtyRef.current = false;
+        if (!value || projectRef.current !== projectId || drafts.current.has(projectId)) return;
         setBrief(value.brief);
         setTab("prepare");
       };
 
-      const updateBriefSection = (sectionId, body) => {
-        briefDirtyRef.current = true;
-        setBrief((prev) => prev ? {
-          ...prev,
-          sections: (prev.sections || []).map((section) => section.id === sectionId ? { ...section, body } : section),
-        } : prev);
+      const editSection = (sectionId, transform) => {
+        if (!brief || brief.projectId !== projectId || projectRef.current !== projectId) return;
+        const draft = drafts.current.get(projectId) || brief;
+        const sections = draft.sections.map(section => section.id === sectionId && !section.locked
+          ? { ...section, body: transform(section.body), edited: true } : section);
+        const next = { ...draft, sections };
+        drafts.current.set(projectId, next);
+        setBrief(next);
       };
+
+      const updateBriefSection = (id, body) => editSection(id, () => body);
+      const keepOnlySourced = id => editSection(id, body => String(body || "").split("\n")
+        .filter(line => !line.trim() || line.startsWith("#") || line.includes("[[cite:")).join("\n"));
 
       const saveBriefSections = async () => {
-        if (!brief) return;
+        if (!brief || brief.projectId !== projectId || projectRef.current !== projectId) return false;
+        const draft = drafts.current.get(projectId) || brief;
         const value = await run(async () => unwrap(await remote.saveBrief(sessionId, {
           projectId,
-          briefId: brief.briefId,
-          title: brief.title,
-          expectedRevision: brief.revision,
-          sections: brief.sections,
+          briefId: draft.briefId,
+          title: draft.title,
+          expectedRevision: draft.revision,
+          sections: draft.sections,
         })), "简报已保存");
-        if (value) {
-          briefDirtyRef.current = false;
-          setBrief(value.brief);
-        }
+        if (!value || projectRef.current !== projectId) return false;
+        if (drafts.current.has(projectId) && drafts.current.get(projectId) !== draft) return false;
+        drafts.current.delete(projectId);
+        setBrief(value.brief);
+        return true;
       };
 
-      const keepOnlySourced = (sectionId) => {
-        briefDirtyRef.current = true;
-        setBrief((prev) => prev ? {
-          ...prev,
-          sections: (prev.sections || []).map((section) => {
-            if (section.id !== sectionId) return section;
-            const kept = String(section.body || "").split("\n").filter((line) => !line.trim() || line.startsWith("#") || line.includes("[[cite:"));
-            return { ...section, body: kept.join("\n"), edited: true };
-          }),
-        } : prev);
+      const finishSwitch = async (save) => {
+        if (save && !await saveBriefSections()) return;
+        if (projectRef.current !== projectId) return;
+        drafts.current.delete(projectId);
+        setPendingSwitch("");
+        await run(() => loadAll(pendingSwitch));
+      };
+
+      const loadMoreAssets = async () => {
+        const seq = loadSeq.current;
+        const page = await run(async () => unwrap(await remote.listAssets(sessionId, { projectId, cursor: assetNext, limit: 500 })));
+        if (!page || projectRef.current !== projectId || seq !== loadSeq.current) return;
+        setAssets(prev => [...prev, ...page.assets]);
+        setAssetNext(page.nextCursor || "");
       };
 
       const doExport = async (format) => {
@@ -942,7 +969,7 @@ window.__ModuleLoader__.load({
         h("div", { style: S.row },
           h("select", {
             style: { ...S.input, width: 150, padding: "4px 6px" },
-            value: projectId,
+            value: projectId, disabled: busy || Boolean(pendingSwitch),
             onChange: (e) => switchProject(e.target.value),
           },
           h("option", { value: "" }, data?.projects?.length ? "选择项目" : "还没有项目"),
@@ -1208,7 +1235,8 @@ window.__ModuleLoader__.load({
             Object.entries(TONE).map(([id, tone]) => h("option", { key: id, value: id }, tone.label)),
           ),
         ),
-        h("div", { style: { ...S.sub, marginBottom: 6 } }, `显示 ${filteredAssets.length} / ${assets.length} 条`),
+        h("div", { style: { ...S.sub, marginBottom: 6 } }, `已加载 ${assets.length} 条，匹配 ${filteredAssets.length} 条${assetNext ? "，还有更多" : ""}`),
+        assetNext ? h(Button, { onClick: loadMoreAssets, disabled: busy }, "加载更多素材") : null,
         h("div", { style: { display: "grid", gridTemplateColumns: selectedFull ? "1fr" : "1fr", gap: 8 } },
           selectedFull ? h(Card, { title: "素材详情", actions: h(Button, { kind: "ghost", onClick: () => setSelectedAsset(null) }, "关闭") },
             h("div", { style: { ...S.row, marginBottom: 4 } },
@@ -1436,9 +1464,9 @@ window.__ModuleLoader__.load({
                   h("div", { style: { fontWeight: 600 } }, section.title || section.id),
                   h("span", { style: S.sub }, `引用 ${section.citations?.length || 0} 条${section.edited ? " · 已改" : ""}`),
                 ),
-                h("textarea", { style: { ...S.textarea, minHeight: 70, marginTop: 4 }, value: section.body || "", onChange: (e) => updateBriefSection(section.id, e.target.value) }),
+                h("textarea", { style: { ...S.textarea, minHeight: 70, marginTop: 4 }, disabled: busy || section.locked, value: section.body || "", onChange: (e) => updateBriefSection(section.id, e.target.value) }),
                 h("div", { style: { ...S.row, marginTop: 3 } },
-                  h(Button, { kind: "ghost", onClick: () => keepOnlySourced(section.id) }, "只保留有出处"),
+                  h(Button, { kind: "ghost", disabled: busy || section.locked, onClick: () => keepOnlySourced(section.id) }, "只保留有出处"),
                 ),
               )),
               h(Button, { kind: "primary", onClick: saveBriefSections, disabled: busy, style: { marginBottom: 6 } }, "保存分节编辑"),
@@ -1479,7 +1507,7 @@ window.__ModuleLoader__.load({
               h("input", { type: "checkbox", checked: Boolean(form.settings.summarizerEnabled), onChange: (e) => setFormPart("settings", { summarizerEnabled: e.target.checked }) }),
               h("span", null, "可选摘要器（默认关闭）"),
             ),
-            h("div", { style: { ...S.sub, marginTop: 2 } }, "只发送已入库条目的短片段；key 只从环境变量读取，不写入本插件。"),
+            h("div", { style: { ...S.sub, marginTop: 2 } }, "启动摘要会将通过检查的已入库条目的标题、短片段和标签发送至配置的服务商。密钥仅从环境变量读取。"),
             form.settings.summarizerEnabled ? h("div", null,
               h(Field, { label: "OpenAI 兼容 API base（https）" }, h("input", { style: S.input, value: form.settings.summarizerEndpoint, onChange: (e) => setFormPart("settings", { summarizerEndpoint: e.target.value }), placeholder: "https://api.example.com/v1" })),
               h(Field, { label: "模型名" }, h("input", { style: S.input, value: form.settings.summarizerModel, onChange: (e) => setFormPart("settings", { summarizerModel: e.target.value }), placeholder: "供应商模型名" })),
@@ -1530,6 +1558,11 @@ window.__ModuleLoader__.load({
             ),
             h(Button, { kind: "primary", onClick: createProject, disabled: busy }, "创建"),
           ),
+        ) : null,
+        pendingSwitch ? h(Card, { title: "当前简报有未保存的编辑" },
+          h(Button, { disabled: busy, kind: "primary", onClick: () => finishSwitch(true) }, "保存并切换"),
+          h(Button, { disabled: busy, onClick: () => finishSwitch(false) }, "放弃并切换"),
+          h(Button, { disabled: busy, onClick: () => setPendingSwitch("") }, "取消切换"),
         ) : null,
         renderStatusBar(),
         error ? h("div", { style: { ...S.error, marginBottom: 6 } }, error) : null,
