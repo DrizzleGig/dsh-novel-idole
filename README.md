@@ -26,7 +26,7 @@
   - B 站：搜索视频、视频详情；有字幕会一起取（只取公开字幕）。
   - 全网：必应/百度/搜狗/360 搜索候选；单 URL 抓取。
   - 同人：AO3 / LOFTER 单作品链接，只存元数据与短摘要，不抓全文。
-  - 手工：粘贴文本、公开链接列表。
+  - 自写笔记可直接入库，单条最多 4,000 字符。公开链接抓取后先进入候选，失败的链接会留在输入框中。
 - **素材证据库**：URL、平台 ID、作者公开标识、发布时间、抓取时间、短摘录、hash、来源查询、分类、风险标记；按平台 ID / canonical URL / 文本 hash 去重；rawUrl 只在详情本地可见。
 - **档案**：时间线、说法（事实/报道/传闻/同人）、CP 档案、审阅状态。
 - **写前简报**：分节编辑、`[[cite:assetId]]` 出处核对、只保留有出处、revision 防覆盖；导出时渲染成来源链接。
@@ -49,8 +49,14 @@ npm i dsh-novel-idole
 2. 加人物（填微博 uid 或主页链接）、加 CP（选成员、方向、标签）。
 3. 「采集」→「打开登录窗口」→ 在弹出的 Edge/Chrome 里登录 `m.weibo.cn` → 回来「检测」。
 4. 微博搜索 / 主页 / 超话各采 1 页；需要时补全网候选、B 站视频、同人链接。
-5. 「素材」里审阅分类；「档案」里把关键说法标事实/报道/传闻/同人。
+5. 在「素材」里审阅候选。到「档案」给关键说法关联本项目的有效证据并确认，修改内容或更换证据后需重新审核。
 6. 「准备」→ 生成写前简报 → 导出 Markdown 或目标包。
+
+## 从旧版升级
+
+- 原有简报会保留。旧版简报缺少来源版本，或项目资料有变动时，新导出的 Markdown 和 JSON 会先省略这份简报。核对正文和引用后，点击「已复核来源，保存简报」再导出，也可以重新生成简报。
+- 使用工具修改已有简报前，通过 `idole_get_brief` 读取当前版本，保存时传入 `expectedRevision`。素材索引损坏时，可在面板确认备份并从明细重建。重建无法恢复已经丢失的明细。
+- 摘要和自动清理默认关闭。启用摘要后，面板会在发送前显示预览。已启用摘要的旧工具调用仍可直接启动任务。清理范围和数据保留规则见[隐私说明](https://github.com/DrizzleGig/dsh-novel-idole/blob/main/docs/PRIVACY.md)。
 
 ## 数据目录
 
@@ -78,9 +84,9 @@ npm i dsh-novel-idole
 
 ## 常用工具
 
-Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_save_brief`、`idole_check`、`idole_export`、`idole_download_media`、`idole_extract_text`、`idole_settings`、`idole_save_settings`。
+Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_list_briefs`、`idole_get_brief`、`idole_save_brief`、`idole_rebuild_asset_index`、`idole_cleanup`、`idole_check`、`idole_export`、`idole_download_media`、`idole_extract_text`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.3.2）
+## 已知限制（0.3.3）
 
 - 媒体下载未接 UI；只支持单素材选择，尚未做 20 项批量 Job、`mediaId`/journal 恢复。
 - OCR/ASR 仅提供配置，本版不会执行本地识别命令。

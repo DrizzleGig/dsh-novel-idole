@@ -30,7 +30,7 @@ test("status/create/ingest/brief/export without browser", async () => {
     assert.equal(ingested.assets.length, 1);
     const assetId = ingested.assets[0].assetId;
 
-    const claim = await service.saveClaim({ projectId, statement: "甲参与合作", status: "fact", evidence: [assetId] });
+    const claim = await service.saveClaim({ projectId, statement: "甲参与合作", status: "fact", review: "confirmed", evidence: [assetId] });
     assert.equal(claim.claim.claimId.length > 4, true);
 
     const brief = await service.brief({ projectId });

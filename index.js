@@ -490,14 +490,14 @@ const tools = [
   },
   {
     name: "idole_review_candidates",
-    description: "批量审阅候选：promote 入库、discard 丢弃、mark-risk 标风险；逐条返回结果。",
+    description: "批量审阅候选：promote 入库、discard 丢弃、mark-risk 标风险，clear-risk 仅在人工复核后解除标记。逐条返回结果。",
     parameters: {
       type: "object",
       properties: {
         dir: dirParam,
         projectId: { type: "string" },
         candidateIds: { type: "array", items: { type: "string" } },
-        action: { type: "string", enum: ["promote", "discard", "mark-risk"] },
+        action: { type: "string", enum: ["promote", "discard", "mark-risk", "clear-risk"] },
         reason: { type: "string" },
       },
       required: ["dir", "projectId", "candidateIds", "action"],
@@ -597,7 +597,7 @@ const tools = [
   },
   {
     name: "idole_ingest_manual",
-    description: "手工导入：粘贴文本（可带来源 URL/标题）或一组公开链接；链接会单页抓取。",
+    description: "手工导入：粘贴文本（可带来源 URL/标题）或一组公开链接；网页单页抓取后进入候选待审。",
     parameters: {
       type: "object",
       properties: {
@@ -875,6 +875,8 @@ const tools = [
       properties: {
         dir: dirParam,
         projectId: { type: "string" },
+        previewOnly: { type: "boolean", description: "设为 true 只预览发送字段，不发出请求" },
+        digest: { type: "string", description: "提交时带回预览摘要值，防止实际内容变化" },
         sourceRefs: { type: "array", items: { type: "object", additionalProperties: true } },
       },
       required: ["dir", "projectId", "sourceRefs"],
@@ -960,8 +962,28 @@ const tools = [
     }),
   },
   {
+    name: "idole_list_briefs",
+    description: "列出项目简报，供读取或选择导出。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" } }, required: ["dir", "projectId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const service = await serviceFor(await requireDir(args, exec), exec);
+      return service.listBriefs(args);
+    }),
+  },
+  {
+    name: "idole_get_brief",
+    description: "读取指定简报及 revision，修改已有简报前需先核对版本。",
+    parameters: { type: "object", properties: { dir: dirParam, projectId: { type: "string" }, briefId: { type: "string" } }, required: ["dir", "projectId", "briefId"], additionalProperties: false },
+    output,
+    execute: guarded(async (args, exec) => {
+      const service = await serviceFor(await requireDir(args, exec), exec);
+      return service.getBrief(args);
+    }),
+  },
+  {
     name: "idole_save_brief",
-    description: "保存 Agent 改写后的写前简报：可传 sections（推荐，带 [[cite:assetId]]）或旧 markdown；expectedRevision 防覆盖。",
+    description: "保存 Agent 改写后的写前简报：可传 sections（推荐，带 [[cite:assetId]]）或旧 markdown。更新已有简报须传 expectedRevision。",
     parameters: {
       type: "object",
       properties: {
@@ -970,6 +992,7 @@ const tools = [
         briefId: { type: "string" },
         title: { type: "string" },
         markdown: { type: "string" },
+        confirmSources: { type: "boolean", description: "仅在人工核对旧简报来源后设为 true" },
         sections: { type: "array", items: { type: "object", additionalProperties: true } },
         citations: { type: "array", items: { type: "object", additionalProperties: true } },
         warnings: { type: "array", items: { type: "string" } },
@@ -1002,7 +1025,7 @@ const tools = [
     description: "导出资料包：markdown / json / kit（community-sources）/ fanfic（canon 提案）/ persona（角色卡提案）。",
     parameters: {
       type: "object",
-      properties: { dir: dirParam, projectId: { type: "string" }, format: { type: "string", enum: ["markdown", "json", "kit", "fanfic", "persona"] } },
+      properties: { dir: dirParam, projectId: { type: "string" }, briefId: { type:"string" }, expectedRevision: { type:"number" }, format: { type: "string", enum: ["markdown", "json", "kit", "fanfic", "persona"] } },
       required: ["dir", "projectId"],
       additionalProperties: false,
     },
@@ -1011,6 +1034,34 @@ const tools = [
       const dir = await requireDir(args, exec);
       const service = await serviceFor(dir, exec);
       return service.export(args);
+    }),
+  },
+  {
+    name: "idole_rebuild_asset_index",
+    description: "素材索引损坏时从项目明细重建，先备份原索引。需要明确确认。",
+    parameters: {
+      type: "object",
+      properties: {dir:dirParam, projectId:{type:"string"}, confirm:{type:"boolean"}},
+      required:["dir","projectId","confirm"], additionalProperties:false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const service = await serviceFor(await requireDir(args,exec), exec);
+      return service.rebuildAssetIndex(args);
+    }),
+  },
+  {
+    name: "idole_cleanup",
+    description: "预览整个工作区的过期日志、缓存、重复和已丢弃候选数量。只有用户明确确认后才传 confirm=true 执行。",
+    parameters: {
+      type: "object",
+      properties: { dir: dirParam, confirm: { type: "boolean" } },
+      required: ["dir"], additionalProperties: false,
+    },
+    output,
+    execute: guarded(async (args, exec) => {
+      const service = await serviceFor(await requireDir(args, exec), exec);
+      return service.cleanup(args);
     }),
   },
   {

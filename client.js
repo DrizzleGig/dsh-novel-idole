@@ -84,13 +84,15 @@ window.__ModuleLoader__.load({
         invoke("check", [param("options", obj)]),
         invoke("export", [param("options", obj)]),
         invoke("getSettings", []),
+        invoke("cleanup", [param("options", obj)]),
+        invoke("rebuildAssetIndex", [param("options", obj)]),
         invoke("saveSettings", [param("options", obj)]),
         invoke("listSources", [param("options", obj)]),
         invoke("saveSource", [param("options", obj)]),
       ],
     };
 
-    const VERSION = "0.3.2";
+    const VERSION = "0.3.3";
     const C = {
       bg: "var(--dsw-alias-bg-l0,#f7f6f2)",
       card: "var(--dsw-alias-bg-l1,#ffffff)",
@@ -333,6 +335,14 @@ window.__ModuleLoader__.load({
       const projectRef = React.useRef("");
       const drafts = React.useRef(new Map());
       const [pendingSwitch, setPendingSwitch] = React.useState("");
+      const forms = React.useRef(new Map());
+      const blankForm = React.useRef(form);
+      const currentForm = React.useRef(form);
+      currentForm.current = form;
+      const detailSeq = React.useRef(0);
+      const checkSeq = React.useRef(0);
+      const [pendingExport, setPendingExport] = React.useState("");
+      const [repairProject, setRepairProject] = React.useState(null);
       const [assetNext, setAssetNext] = React.useState("");
 
       const run = async (fn, success = "") => {
@@ -355,7 +365,13 @@ window.__ModuleLoader__.load({
         const status = unwrap(await remote.status(sessionId));
         if (seq !== loadSeq.current) return false;
         const nextPid = pid || status.project?.projectId || "";
-        const selectedProject = (status.projects || []).find((item) => item.projectId === nextPid) || status.project || null;
+        const selectedProject = (status.projects || []).find(item => item.projectId === nextPid)
+          || (status.project?.projectId === nextPid ? status.project : null);
+        if (nextPid && !selectedProject) throw new Error("项目已不存在，请重新选择。");
+        if (status.indexError && status.project?.projectId === nextPid) {
+          setRepairProject(selectedProject);
+          throw new Error(status.indexError);
+        }
         const settings = status.settings || {};
         setForm((prev) => ({
           ...prev,
@@ -367,6 +383,7 @@ window.__ModuleLoader__.load({
             maxDelayMs: settings.limits?.maxDelayMs ?? prev.settings.maxDelayMs,
             maxRuntimeMs: settings.limits?.maxRuntimeMs ?? prev.settings.maxRuntimeMs,
             maxRequestsPerRun: settings.limits?.maxRequestsPerRun ?? prev.settings.maxRequestsPerRun,
+            autoClean: settings.retention?.auto === true,
             logDays: settings.retention?.logDays ?? prev.settings.logDays,
             cacheDays: settings.retention?.cacheDays ?? prev.settings.cacheDays,
             candidateDays: settings.retention?.candidateDays ?? prev.settings.candidateDays,
@@ -380,15 +397,31 @@ window.__ModuleLoader__.load({
             disclaimerAck: Boolean(settings.disclaimerAckAt),
           },
         }));
-        if (nextPid !== projectRef.current) {
-          setBrief(drafts.current.get(nextPid) || null);
-          setSelectedAsset(null);
-          setAssetNext("");
-        }
-        projectRef.current = nextPid;
-        setData({ ...status, project: selectedProject });
-        setProjectId(nextPid);
+        const commitProject = () => {
+          setRepairProject(null);
+          const previous = projectRef.current;
+          if (previous !== nextPid) {
+            detailSeq.current++;
+            checkSeq.current++;
+            if (previous) forms.current.set(previous, currentForm.current);
+            const restored = forms.current.get(nextPid) || blankForm.current;
+            setForm(current => ({ ...restored, settings: current.settings }));
+            setIdentityCandidates([]);
+            setCheckResult(null);
+            setExportResult(null);
+            setPendingExport("");
+            setAssetPlatform(""); setAssetClass(""); setAssetQuery("");
+            setSummaryDetail(null); setSummaryNotice(""); setNotice("");
+            setBrief(drafts.current.get(nextPid) || null);
+            setSelectedAsset(null);
+            setAssetNext("");
+          }
+          projectRef.current = nextPid;
+          setData({ ...status, project: selectedProject });
+          setProjectId(nextPid);
+        };
         if (!nextPid) {
+          commitProject();
           setSubjects([]); setCps([]); setAssets([]); setClaims([]); setEvents([]); setMoments([]);
           setFanworks([]); setFanStats(null); setRadar(null); setRadarItems([]); setRadarCursor(""); setRadarHasMore(false); setSummaries([]); setSummaryDetail(null); setJobs([]); setBrief(null); setCandidates([]); setSources([]);
           setCandidateNext(""); setCandidateHasMore(false);
@@ -398,7 +431,10 @@ window.__ModuleLoader__.load({
         const [subValue, cpValue, assetValue, candidateValue, claimValue, timelineValue, fanValue, jobValue, sourceValue, radarValue, summaryValue] = await Promise.all([
           remote.listSubjects(sessionId, { projectId: nextPid }),
           remote.listCps(sessionId, { projectId: nextPid }),
-          remote.listAssets(sessionId, { projectId: nextPid, limit: 500 }),
+          Promise.resolve(remote.listAssets(sessionId, { projectId: nextPid, limit: 500 })).then(unwrap).catch(e => {
+            if (seq === loadSeq.current && /索引|index\.json|assets[\\/]index/.test(e.message)) setRepairProject(selectedProject);
+            throw e;
+          }),
           remote.listCandidates(sessionId, { projectId: nextPid }),
           remote.listClaims(sessionId, { projectId: nextPid }),
           remote.timeline(sessionId, { projectId: nextPid }),
@@ -422,6 +458,12 @@ window.__ModuleLoader__.load({
         const loadedFanworks = fan.fanworks || [];
         const loadedJobs = unwrap(jobValue).jobs || [];
         const loadedSources = unwrap(sourceValue).sources || [];
+        const radarData = unwrap(radarValue);
+        const loadedSummaries = unwrap(summaryValue).summaries || [];
+        commitProject();
+        setSummaries(loadedSummaries);
+        setJobs(loadedJobs);
+        setSources(loadedSources);
         setSubjects(loadedSubjects);
         setCps(loadedCps);
         setAssets(loadedAssets);
@@ -434,8 +476,7 @@ window.__ModuleLoader__.load({
         setMoments(loadedMoments);
         setFanworks(loadedFanworks);
         setFanStats(fan.stats || null);
-        setRadar(unwrap(radarValue));
-        const radarData = unwrap(radarValue);
+        setRadar(radarData);
         radarRef.current = radarData.snapshotId || "";
         setRadarItems(radarData.items || []);
         setRadarCursor(radarData.nextCursor || "");
@@ -446,9 +487,7 @@ window.__ModuleLoader__.load({
           setAliasRevision(aliases.revision || 1);
           setAliasText((aliases.entries || []).map((entry) => `${entry.from} => ${entry.to}`).join("\n"));
         } catch { /* 别名读取失败不阻塞主界面 */ }
-        setSummaries(unwrap(summaryValue).summaries || []);
-        setJobs(loadedJobs);
-        setSources(loadedSources);
+        if (seq !== loadSeq.current) return false;
         let briefList = [];
         try {
           briefList = unwrap(await remote.listBriefs(sessionId, { projectId: nextPid })).briefs || [];
@@ -463,11 +502,12 @@ window.__ModuleLoader__.load({
         } catch {
           if (seq === loadSeq.current) setBrief(drafts.current.get(nextPid) || null);
         }
+        if (seq !== loadSeq.current) return false;
         setData((prev) => prev ? {
           ...prev,
           counts: {
-            assets: loadedAssets.length,
-            candidates: loadedCandidates.filter((item) => item.status === "pending" || item.status === "risk").length,
+            assets: unwrap(assetValue).total ?? loadedAssets.length,
+            candidates: candidatePage.pending ?? loadedCandidates.filter((item) => item.status === "pending" || item.status === "risk").length,
             staleAssets: loadedAssets.filter((item) => item.stale).length,
             pendingClaims: loadedClaims.filter((item) => item.review === "pending").length,
             conflicts: loadedClaims.filter((item) => item.conflict).length,
@@ -514,7 +554,7 @@ window.__ModuleLoader__.load({
       const findIdentities = async () => {
         if (!form.subject.name.trim()) { setError("先填人物名再搜身份候选。"); return; }
         const value = await run(async () => unwrap(await remote.searchIdentities(sessionId, { projectId, query: form.subject.name.trim() })));
-        setIdentityCandidates(value?.candidates || []);
+        if (projectRef.current === projectId) setIdentityCandidates(value?.candidates || []);
       };
 
       const applyIdentity = (candidate) => {
@@ -705,11 +745,16 @@ window.__ModuleLoader__.load({
         const pid = projectId;
         setSummaryNotice("");
         setSummaryDetail(null);
-        const value = await run(async () => unwrap(await remote.startSummarize(sessionId, {
-          projectId,
-          sourceRefs: [{ kind: "fanwork", id: fanwork.fanworkId }],
-        })));
-        if (!value) return;
+        const options = { projectId, sourceRefs: [{ kind: "fanwork", id: fanwork.fanworkId }] };
+        const value = await run(async () => {
+          const preview = unwrap(await remote.startSummarize(sessionId, { ...options, previewOnly: true }));
+          if (preview.status !== "preview") return preview;
+          if (projectRef.current !== pid || !preview.digest || !ask(
+            "确认将以下字段发送给 " + preview.endpoint + " 的 " + preview.model + "？\n" +
+            JSON.stringify(preview.preview, null, 2))) return null;
+          return unwrap(await remote.startSummarize(sessionId, { ...options, digest: preview.digest }));
+        });
+        if (!value || projectRef.current !== pid) return;
         if (value.status !== "queued") {
           setSummaryNotice(value.warnings?.[0]?.message || (value.status === "disabled" ? "摘要器未开启，去设置里启用并配置 key 环境变量。" : `摘要未启动：${value.reasonCode || value.status}`));
           return;
@@ -724,6 +769,7 @@ window.__ModuleLoader__.load({
           } catch {
             break;
           }
+          if (projectRef.current !== pid) return;
           if (!job) break;
           if (["succeeded", "partial", "rate-limited", "failed", "cancelled", "interrupted"].includes(job.status)) {
             setSummaryNotice(job.summary || job.error || `摘要任务：${job.status}`);
@@ -749,27 +795,41 @@ window.__ModuleLoader__.load({
         const value = await run(async () => unwrap(await remote.ingestManual(sessionId, {
           projectId,
           text: cfg.text.trim(),
-          urls: splitList(cfg.urls),
+          urls: cfg.urls.split(/\r?\n/).map(url => url.trim()).filter(Boolean),
           url: cfg.url.trim(),
           title: cfg.title.trim(),
         })));
-        if (!value) return;
-        flash(`入库 ${value.assets?.length || 0} 条`);
-        setFormPart("manual", { text: "", urls: "", url: "", title: "" });
-        await loadAll();
+        if (!value || projectRef.current !== projectId) return;
+        const urls = cfg.urls.split(/\r?\n/).map(url => url.trim()).filter(Boolean);
+        const failed = new Set(value.failedIndices || (value.errors?.length ? urls.map((_, i) => i) : []));
+        const duplicates = (value.duplicates || []).map(item => item.status || "已入库");
+        const added = value.assets?.length || 0;
+        const pending = value.candidates?.length || 0;
+        if (added || pending || duplicates.length) {
+          flash(["笔记入库 " + added + " 条", "网页进入候选 " + pending + " 条",
+            duplicates.length ? "重复 " + duplicates.length + " 条（" + duplicates.join("、") + "）" : ""].filter(Boolean).join("，"));
+        }
+        setForm(current => current.manual !== cfg ? current : { ...current, manual: {
+          ...(added ? { text:"", title:"", url:"" } : cfg),
+          urls: urls.filter((_, index) => failed.has(index)).join("\n"),
+        } });
+        await run(() => loadAll());
+        if (failed.size) setError("以下链接未导入，已保留供重试。" +
+          (value.errors || []).map(item => " 第 " + (item.index + 1) + " 条 " + item.error).join(" "));
       };
 
       const updateAsset = async (assetId, patch) => {
         const value = await run(async () => unwrap(await remote.updateAsset(sessionId, { projectId, assetId, patch })), "素材已更新");
         if (!value) return;
         await loadAll();
-        if (selectedAsset?.assetId === assetId) setSelectedAsset(value.asset);
+        if (projectRef.current === projectId && selectedAsset?.assetId === assetId) setSelectedAsset(value.asset);
       };
 
       const deleteAsset = async (assetId) => {
         if (!ask("删除这条素材？引用它的说法会标记为来源失效。")) return;
         const value = await run(async () => unwrap(await remote.deleteAsset(sessionId, { projectId, assetId })), "素材已删除");
         if (!value) return;
+        detailSeq.current++;
         setSelectedAsset(null);
         await loadAll();
       };
@@ -789,7 +849,10 @@ window.__ModuleLoader__.load({
       };
 
       const reviewClaim = async (claimId, review) => {
-        const value = await run(async () => unwrap(await remote.reviewClaim(sessionId, { projectId, claimId, review })), review === "rejected" ? "已拒绝" : "已接受");
+        const value = await run(async () => unwrap(await remote.reviewClaim(sessionId, { projectId, claimId, review })));
+        if (value?.claim?.review === "pending" && review === "confirmed") {
+          setError("缺少有效证据，说法仍为待审。请先补充本项目的有效素材。");
+        } else if (value) flash(review === "rejected" ? "已拒绝" : "已接受");
         if (value) await loadAll();
       };
 
@@ -812,6 +875,8 @@ window.__ModuleLoader__.load({
         if (drafts.current.has(projectId)) { setError("请先保存分节编辑。"); return; }
         const value = await run(async () => unwrap(await remote.brief(sessionId, { projectId })), "简报已生成");
         if (!value || projectRef.current !== projectId || drafts.current.has(projectId)) return;
+        setExportResult(null);
+        setPendingExport("");
         setBrief(value.brief);
         setTab("prepare");
       };
@@ -830,7 +895,7 @@ window.__ModuleLoader__.load({
       const keepOnlySourced = id => editSection(id, body => String(body || "").split("\n")
         .filter(line => !line.trim() || line.startsWith("#") || line.includes("[[cite:")).join("\n"));
 
-      const saveBriefSections = async () => {
+      const saveBriefSections = async (confirmSources = false) => {
         if (!brief || brief.projectId !== projectId || projectRef.current !== projectId) return false;
         const draft = drafts.current.get(projectId) || brief;
         const value = await run(async () => unwrap(await remote.saveBrief(sessionId, {
@@ -839,12 +904,16 @@ window.__ModuleLoader__.load({
           title: draft.title,
           expectedRevision: draft.revision,
           sections: draft.sections,
+          markdown: draft.sections?.length ? undefined : draft.markdown,
+          citations: draft.citations,
+          warnings: draft.warnings,
+          confirmSources: confirmSources === true,
         })), "简报已保存");
         if (!value || projectRef.current !== projectId) return false;
         if (drafts.current.has(projectId) && drafts.current.get(projectId) !== draft) return false;
         drafts.current.delete(projectId);
         setBrief(value.brief);
-        return true;
+        return value.brief;
       };
 
       const finishSwitch = async (save) => {
@@ -861,18 +930,57 @@ window.__ModuleLoader__.load({
         if (!page || projectRef.current !== projectId || seq !== loadSeq.current) return;
         setAssets(prev => [...prev, ...page.assets]);
         setAssetNext(page.nextCursor || "");
+        setData(prev => ({...prev,counts:{...prev.counts,assets:page.total ?? assets.length + page.assets.length}}));
       };
 
-      const doExport = async (format) => {
-        const value = await run(async () => unwrap(await remote.export(sessionId, { projectId, format })), "导出完成");
-        if (value) setExportResult(value);
+      const doExport = async (format, choice) => {
+        if (busy || projectRef.current !== projectId) return;
+        setExportResult(null);
+        let selected = brief;
+        if (drafts.current.has(projectId) && ["markdown", "json"].includes(format)) {
+          if (!choice) { setPendingExport(format); return; }
+          if (choice === "save") {
+            selected = await saveBriefSections();
+            if (!selected) return;
+          }
+        }
+        setPendingExport("");
+        const value = await run(async () => unwrap(await remote.export(sessionId, {
+          projectId, format, briefId:selected?.briefId, expectedRevision:selected?.revision,
+        })));
+        if (value && projectRef.current === projectId) setExportResult(value);
       };
 
       const doCheck = async () => {
+        const seq = ++checkSeq.current;
+        setCheckResult(null);
         if (!form.check.text.trim()) { setError("先贴要检查的文本。"); return; }
-        const value = await run(async () => unwrap(await remote.check(sessionId, { projectId, text: form.check.text })));
-        if (value) setCheckResult(value);
+        const value = await run(async () => {
+          const result = await remote.check(sessionId, {projectId, text:form.check.text});
+          if (typeof result?.ok !== "boolean" || !Array.isArray(result.findings)) throw new Error(result?.message || "检查未完成。");
+          return result;
+        });
+        if (value && seq === checkSeq.current && projectRef.current === projectId) setCheckResult(value);
       };
+
+      const cleanup = async () => {
+        const preview = await run(async () => unwrap(await remote.cleanup(sessionId, {})));
+        if (!preview || !ask("按已保存设置清理整个工作区的过期数据？日志 " + preview.logs + " 个，缓存 " +
+          preview.cache + " 个，重复或已丢弃的候选 " + preview.candidates + " 条。确认后不可撤销。")) return;
+        const result = await run(async () => unwrap(await remote.cleanup(sessionId, {confirm:true})));
+        if (result) await loadAll();
+      };
+
+      const repair = async () => {
+        const target = repairProject;
+        if (!target || !ask("先备份「" + target.title + "」的索引，再按现有素材明细重建？")) return;
+        const result = await run(async () => unwrap(await remote.rebuildAssetIndex(sessionId, {projectId:target.projectId,confirm:true})));
+        if (result) {
+          await run(() => loadAll(target.projectId));
+          flash("已重建 " + result.count + " 条，备份在 " + result.backup);
+        }
+      };
+      const repairButton = repairProject ? h(Button, {onClick:repair, disabled:busy}, "备份并重建「" + repairProject.title + "」索引") : null;
 
       const saveSettings = async () => {
         const value = await run(async () => unwrap(await remote.saveSettings(sessionId, {
@@ -885,6 +993,7 @@ window.__ModuleLoader__.load({
             maxRequestsPerRun: Number(form.settings.maxRequestsPerRun) || 80,
           },
           retention: {
+            auto: Boolean(form.settings.autoClean),
             logDays: Number(form.settings.logDays) || 14,
             cacheDays: Number(form.settings.cacheDays) || 7,
             candidateDays: Number(form.settings.candidateDays) || 14,
@@ -925,21 +1034,24 @@ window.__ModuleLoader__.load({
       };
 
       const reviewCandidate = async (candidateId, action) => {
+        if (action === "clear-risk" && !ask("已人工核对风险，确认解除标记？待审记录仍需单独入库，已入库记录将恢复摘要资格。")) return;
         const value = await run(async () => unwrap(await remote.reviewCandidates(sessionId, {
           projectId,
           candidateIds: [candidateId],
           action,
-        })), action === "promote" ? "已入库" : action === "discard" ? "已丢弃" : "已标风险");
-        if (!value) return;
-        const result = value.results?.find((item) => item.candidateId === candidateId);
-        if (result?.error) setError(result.error);
+        })));
+        if (!value || projectRef.current !== projectId) return;
+        const result = value.results?.find(item => item.candidateId === candidateId);
+        if (!result || result.error) { setError(result?.error || "未收到审核结果。"); return; }
+        flash({ promote:"已入库", discard:"已丢弃", "mark-risk":"已标风险", "clear-risk":"已解除风险标记" }[action]);
         await loadAll();
       };
 
       const loadMoreCandidates = async () => {
         if (!candidateNext) return;
+        const seq = loadSeq.current;
         const value = await run(async () => unwrap(await remote.listCandidates(sessionId, { projectId, cursor: candidateNext })));
-        if (!value) return;
+        if (!value || projectRef.current !== projectId || seq !== loadSeq.current) return;
         setCandidates((prev) => [...prev, ...(value.candidates || [])]);
         setCandidateNext(value.nextCursor || "");
         setCandidateHasMore(Boolean(value.hasMore));
@@ -1153,7 +1265,7 @@ window.__ModuleLoader__.load({
           h(Field, { label: "AO3 / LOFTER 单作品链接" }, h("textarea", { style: S.textarea, value: form.fanwork.urls, placeholder: "https://archiveofourown.org/works/... 或 https://xxx.lofter.com/post/...", onChange: (e) => setFormPart("fanwork", { urls: e.target.value }) })),
           h(Button, { kind: "primary", onClick: scanFanworks, disabled: busy }, "扫描链接"),
         ),
-        h(Card, { title: "手工导入", sub: "粘贴文本，或抓取一组公开链接。" },
+        h(Card, { title: "手工导入", sub: "笔记直接入库，网页抓取后进入候选，需审阅后入库。" },
           h(Field, { label: "文本" }, h("textarea", { style: S.textarea, value: form.manual.text, placeholder: "采访摘录、公开资料、你自己整理的笔记…", onChange: (e) => setFormPart("manual", { text: e.target.value }) })),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 } },
             h(Field, { label: "来源 URL（可选）" }, h("input", { style: S.input, value: form.manual.url, onChange: (e) => setFormPart("manual", { url: e.target.value }) })),
@@ -1200,6 +1312,7 @@ window.__ModuleLoader__.load({
                 h("div", { style: S.row },
                   h("span", { style: { ...S.chip, background: C.soft, color: C.muted } }, candidate.kind === "fanwork" ? "同人" : (PLATFORM_LABEL[payload.platform] || payload.platform || "素材")),
                   h("span", { style: { ...S.chip, background: candidate.status === "promoted" ? "#e7f1ea" : candidate.status === "discarded" ? "#f0f0ed" : "#f8eee2", color: candidate.status === "promoted" ? "#2f6b4a" : candidate.status === "discarded" ? "#6b716a" : "#8a5a2f" } }, candidate.status),
+                  candidate.riskFlags?.length ? h("span", { style:S.error }, "已标风险，暂停摘要") : null,
                   candidate.duplicateOf ? h("span", { style: { ...S.chip, background: "#fdf0ef", color: "#8a3f3a" } }, "重复") : null,
                 ),
                 h("span", { style: S.sub }, shortTime(payload.publishedAt || payload.updatedAt || candidate.createdAt)),
@@ -1207,9 +1320,10 @@ window.__ModuleLoader__.load({
               h("div", { style: { fontWeight: 600, marginTop: 3, fontSize: 12.5 } }, title),
               h("div", { style: S.sub }, [payload.author?.name || payload.author || "", payload.displayUrl || payload.url || ""].filter(Boolean).join(" · ")),
               h("div", { style: { ...S.row, marginTop: 6 } },
-                h(Button, { kind: "primary", disabled: candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "promote") }, "入库"),
-                h(Button, { kind: "ghost", disabled: candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "discard") }, "丢弃"),
-                h(Button, { kind: "ghost", disabled: candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "mark-risk") }, "标风险"),
+                h(Button, { kind: "primary", disabled: busy || candidate.status === "risk" || !!candidate.riskFlags?.length || candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "promote") }, "入库"),
+                h(Button, { kind: "ghost", disabled: busy || candidate.status === "promoted" || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "discard") }, "丢弃"),
+                h(Button, { kind: "ghost", disabled: busy || !!candidate.riskFlags?.length || candidate.status === "discarded", onClick: () => reviewCandidate(candidate.candidateId, "mark-risk") }, "标风险"),
+                candidate.status === "risk" || candidate.riskFlags?.length ? h(Button, { disabled: busy, onClick: () => reviewCandidate(candidate.candidateId, "clear-risk") }, "解除风险") : null,
                 candidate.promotedTo ? h("span", { style: { ...S.sub, color: C.green } }, `已入库：${candidate.promotedTo}`) : null,
               ),
             );
@@ -1238,7 +1352,7 @@ window.__ModuleLoader__.load({
         h("div", { style: { ...S.sub, marginBottom: 6 } }, `已加载 ${assets.length} 条，匹配 ${filteredAssets.length} 条${assetNext ? "，还有更多" : ""}`),
         assetNext ? h(Button, { onClick: loadMoreAssets, disabled: busy }, "加载更多素材") : null,
         h("div", { style: { display: "grid", gridTemplateColumns: selectedFull ? "1fr" : "1fr", gap: 8 } },
-          selectedFull ? h(Card, { title: "素材详情", actions: h(Button, { kind: "ghost", onClick: () => setSelectedAsset(null) }, "关闭") },
+          selectedFull ? h(Card, { title: "素材详情", actions: h(Button, { kind: "ghost", onClick: () => { detailSeq.current++; setSelectedAsset(null); } }, "关闭") },
             h("div", { style: { ...S.row, marginBottom: 4 } },
               h(Badge, { tone: selectedFull.classification }),
               h("span", { style: S.sub }, `${PLATFORM_LABEL[selectedFull.platform] || selectedFull.platform} · ${selectedFull.kind}`),
@@ -1263,10 +1377,12 @@ window.__ModuleLoader__.load({
             key: asset.assetId,
             style: { ...S.card, cursor: "pointer", borderColor: selectedAsset?.assetId === asset.assetId ? C.accent : C.line },
             onClick: async () => {
+              const request = ++detailSeq.current;
               setSelectedAsset(asset);
               try {
                 const full = unwrap(await remote.getAsset(sessionId, { projectId, assetId: asset.assetId }));
-                setSelectedAsset(full.asset);
+                if (projectRef.current === projectId && detailSeq.current === request &&
+                    full.asset?.assetId === asset.assetId && full.asset.projectId === projectId) setSelectedAsset(full.asset);
               } catch {
                 // keep the meta
               }
@@ -1324,7 +1440,7 @@ window.__ModuleLoader__.load({
             ),
           ),
           h(Card, { title: "素材时间轴", sub: "按发布时间排序；不等于事件。" },
-            moments.length ? moments.slice(0, 40).map((asset) => h("div", { key: asset.assetId, style: { ...S.softCard, cursor: "pointer" }, onClick: () => { setSelectedAsset(asset); setTab("assets"); } },
+            moments.length ? moments.slice(0, 40).map((asset) => h("div", { key: asset.assetId, style: { ...S.softCard, cursor: "pointer" }, onClick: () => { detailSeq.current++; setSelectedAsset(asset); setTab("assets"); } },
               h("div", { style: S.sub }, `${shortTime(asset.publishedAt)} · ${PLATFORM_LABEL[asset.platform] || asset.platform} · ${asset.authorName || ""}`),
               h("div", { style: { fontSize: 12.5 } }, asset.excerpt || ""),
             )) : h("div", { style: S.sub }, "还没有带发布时间的素材。"),
@@ -1393,7 +1509,7 @@ window.__ModuleLoader__.load({
       const renderFanworks = () => h("div", null,
         h(Card, { title: "同人雷达", sub: "只收元数据与短摘要；AO3 只支持单作品链接。" },
           h(Field, { label: "AO3 / LOFTER 单作品链接" }, h("textarea", { style: S.textarea, value: form.fanwork.urls, onChange: (e) => setFormPart("fanwork", { urls: e.target.value }) })),
-          h(Button, { kind: "primary", onClick: scanFanworks, disabled: busy }, "扫描并入库"),
+          h(Button, { kind: "primary", onClick: scanFanworks, disabled: busy }, "扫描到候选"),
         ),
         fanStats ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 8 } },
           [["总数", fanStats.total], ["近 90 天", fanStats.recent90d], ["完结", fanStats.complete]].map(([label, value]) => h("div", { key: label, style: S.softCard },
@@ -1430,6 +1546,12 @@ window.__ModuleLoader__.load({
           )),
         ) : null,
         summaryDetail ? h(Card, { title: "摘要详情", sub: `${summaryDetail.status}${summaryDetail.reasonCode ? ` · ${summaryDetail.reasonCode}` : ""}` },
+          summaryDetail.counts ? h("div", { style:S.sub },
+            "选择 " + summaryDetail.counts.requested + " 条，跳过 " + summaryDetail.counts.skipped +
+            " 条，发出 " + summaryDetail.counts.sent + " 条，成功 " + summaryDetail.counts.succeeded + " 条") : null,
+          (summaryDetail.sourceRefs || []).filter(ref => !summaryDetail.items?.some(item =>
+            item.sourceRef?.id === ref.id && item.sourceRef?.kind === ref.kind)).map((ref, index) =>
+            h("div", { key:"missing-" + index, style:S.sub }, "未完成 " + ref.kind + " " + ref.id)),
           (summaryDetail.items || []).map((item, index) => h("div", { key: index, style: S.softCard },
             h("div", { style: S.sub }, `${item.sourceRef?.kind || ""} ${item.sourceRef?.id || ""}`),
             h("div", null, item.summary),
@@ -1480,10 +1602,22 @@ window.__ModuleLoader__.load({
               h(Button, { onClick: () => doExport("persona") }, "导出 persona 提案"),
             ),
           ) : h("div", { style: S.sub }, "还没有生成简报。生成后这里会显示人物/时间线/CP/说法/同人/可写方向/缺口/边界。"),
+          pendingExport ? h(Card, {title:"还有未保存的简报编辑"},
+            h(Button,{disabled:busy,onClick:()=>doExport(pendingExport,"save")},"保存并导出"),
+            h(Button,{disabled:busy,onClick:()=>doExport(pendingExport,"stored")},"导出已保存版本"),
+            h(Button,{disabled:busy,onClick:()=>setPendingExport("")},"取消导出"),
+          ) : null,
+          exportResult?.warning ? h("div", { style:S.error }, exportResult.warning,
+            h(Button, { disabled: busy, onClick: async () => {
+              if (ask("已逐项核对正文、已删除内容及引用，确认按当前来源保存此简报？")) {
+                if (await saveBriefSections(true)) setExportResult(null);
+              }
+            } }, "已复核来源，保存简报"),
+          ) : null,
           exportResult ? h("div", { style: { ...S.notice, marginTop: 6 } }, `已导出：${exportResult.path}`) : null,
         ),
         h(Card, { title: "边界检查", sub: "隐私/未成年/露骨/诽谤/拉踩/缺少虚构声明。" },
-          h(Field, { label: "要检查的文本" }, h("textarea", { style: S.textarea, value: form.check.text, onChange: (e) => setFormPart("check", { text: e.target.value }) })),
+          h(Field, { label: "要检查的文本" }, h("textarea", { style: S.textarea, value: form.check.text, onChange: (e) => { checkSeq.current++; setCheckResult(null); setFormPart("check", { text:e.target.value }); } })),
           h(Button, { onClick: doCheck, disabled: busy }, "检查"),
           checkResult ? h("div", { style: { marginTop: 6 } },
             h("div", { style: checkResult.ok ? S.notice : S.error }, checkResult.ok ? "没有 blocker；仍请人工核对。" : "存在 blocker，先改再导出。"),
@@ -1500,7 +1634,7 @@ window.__ModuleLoader__.load({
             h(Field, { label: "单轮最多请求" }, h("input", { style: S.input, type: "number", min: 5, max: 300, value: form.settings.maxRequestsPerRun, onChange: (e) => setFormPart("settings", { maxRequestsPerRun: e.target.value }) })),
             h(Field, { label: "日志保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.logDays, onChange: (e) => setFormPart("settings", { logDays: e.target.value }) })),
             h(Field, { label: "缓存保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.cacheDays, onChange: (e) => setFormPart("settings", { cacheDays: e.target.value }) })),
-            h(Field, { label: "候选保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.candidateDays, onChange: (e) => setFormPart("settings", { candidateDays: e.target.value }) })),
+            h(Field, { label: "重复和已丢弃候选保留天数" }, h("input", { style: S.input, type: "number", min: 1, max: 90, value: form.settings.candidateDays, onChange: (e) => setFormPart("settings", { candidateDays: e.target.value }) })),
           ),
           h("div", { style: { ...S.softCard, marginTop: 6 } },
             h("label", { style: { ...S.row, cursor: "pointer" } },
@@ -1536,6 +1670,15 @@ window.__ModuleLoader__.load({
             h("input", { type: "checkbox", checked: Boolean(form.settings.disclaimerAck), onChange: (e) => setFormPart("settings", { disclaimerAck: e.target.checked }) }),
             h("span", { style: S.sub }, "我已阅读并同意免责声明：仅整理公开资料，用于虚构二创。"),
           ),
+          h("div", {style:S.sub}, "仅清理过期日志、缓存、重复和已丢弃的候选。保留待审、标风险和已入库记录。"),
+          h("label", {style:S.row},
+            h("input",{type:"checkbox",checked:!!form.settings.autoClean,onChange:e=>setFormPart("settings",{autoClean:e.target.checked})}),
+            "启用每日首次使用时自动清理整个工作区"),
+          h(Button,{disabled:busy,onClick:cleanup},"预览清理范围"),
+          data?.lastRetention ? h("div",{style:S.sub},"最近清理 " + shortTime(data.lastRetention.at) + " · 日志 " +
+            data.lastRetention.logs + " · 缓存 " + data.lastRetention.cache + " · 候选 " + data.lastRetention.candidates) : null,
+          data?.retentionError && (!data.lastRetention || data.retentionError.at > data.lastRetention.at)
+            ? h("div",{style:S.error},data.retentionError.message) : null,
           h(Button, { kind: "primary", onClick: saveSettings, disabled: busy, style: { marginTop: 6 } }, "保存设置"),
           h("div", { style: { ...S.sub, marginTop: 6 } }, "设置只影响本插件；不会改变 DSH 或其它插件的限额。"),
         ),
@@ -1545,7 +1688,7 @@ window.__ModuleLoader__.load({
         return h("div", { style: rootStyle }, renderHeader(), h("div", { style: { ...S.sub, padding: 20, textAlign: "center" } }, "加载中…"), error ? h("div", { style: S.error }, error) : null);
       }
       if (phase === "error") {
-        return h("div", { style: rootStyle }, renderHeader(), h("div", { style: S.error }, error || "加载失败"), h("div", { style: { marginTop: 8 } }, h(Button, { onClick: () => loadAll().catch(() => undefined) }, "重试")));
+        return h("div", { style: rootStyle }, renderHeader(), repairButton, h("div", { style: S.error }, error || "加载失败"), h("div", { style: { marginTop: 8 } }, h(Button, { onClick: () => loadAll().catch(() => undefined) }, "重试")));
       }
 
       return h("div", { style: rootStyle },
@@ -1565,6 +1708,7 @@ window.__ModuleLoader__.load({
           h(Button, { disabled: busy, onClick: () => setPendingSwitch("") }, "取消切换"),
         ) : null,
         renderStatusBar(),
+        repairButton,
         error ? h("div", { style: { ...S.error, marginBottom: 6 } }, error) : null,
         notice ? h("div", { style: { ...S.notice, marginBottom: 6 } }, notice) : null,
         h("div", { style: { ...S.row, margin: "6px 0 8px" } },

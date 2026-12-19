@@ -117,7 +117,8 @@ test("rejected and stale claims stay out of briefs, dossiers and proposals", asy
   const { store, projectId, service, readExport } = await fixture(t);
   const { subjectId } = await store.saveSubject(projectId, { name: "actor" });
   const { assetId } = (await store.putAssets(projectId, [{ url: "https://example.test/a", text: "post" }])).added[0];
-  const base = { subjectId, review: "confirmed", status: "fact" };
+  const proof = (await store.putAssets(projectId, [{ url: "https://example.test/b", text: "proof" }])).added[0];
+  const base = { subjectId, review: "confirmed", status: "fact", evidence: [proof.assetId] };
   const rejected = await store.saveClaim(projectId, { ...base, statement: "RejectedClaim" });
   const stale = await store.saveClaim(projectId, { ...base, statement: "StaleClaim", evidence: [assetId] });
   await store.saveClaim(projectId, { ...base, statement: "ValidClaim" });
