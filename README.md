@@ -43,6 +43,19 @@ npm i dsh-novel-idole
 
 在 DSH 的「插件」页添加本包（或本地目录）后，新开一个会话，右侧栏会出现「偶像」页签。
 
+## 侧栏与写作流程（0.4.0）
+
+- 选定工作区后，点新会话的星形「偶像」按钮，或从已有会话的标题栏、右侧栏「偶像」打开。首次使用直接填写项目标题。右上角的设置按钮可切换底色和管理工作区偏好。
+- 离线试用可从「项目 → 记一条素材」开始。填笔记和可选标题后点「导入」。在「素材」中用鼠标或键盘打开详情，可以把它追加到已有说法草稿或事件，也可以直接选入本场。公开链接仍需人工审阅。
+- 在「准备 → 场景」填写章节、故事分支和目标，选择 1 到 6 条正式素材。全知视角可见全部已选素材。选人物后，点击「本章得知」并调整起始章节，默认未知。分别切换角色可设置各自的知情范围。预览与复制都重新读取来源，插件不会自动发送给模型。
+- 「保存场景」会记录目标、分支、章节、视角及素材版本。重开后在「场景档案」选择记录。素材有更新时点「核对来源」，读完新版再采用。失效来源需移除。角色知情只约束本场自动引用的素材，目标由作者填写，简报是全项目视角。不同场景不自动继承知情设置。切换项目保留临时输入，关闭面板前请先保存。
+- 「档案 → 说法 → 证据对照」按日期排列。手工区分官方资料、采访、粉丝解读和虚构设定，标记采用、反对或待核对。接受原说法后可另存分支写法，原档案和反对证据仍保留。用「补充或移除原说法的证据」修复失效来源后，需要重新接受说法、逐个复核分支。
+- 「准备 → 简报」中填写生成分支，留空用原档案。同名分支只替换已选择写法的说法，分支写法标为同人。当前简报下拉框可重开历史稿。分支名在同一项目内匹配，导出的 Markdown 和 JSON 还包含原项目资料。
+- 保存手写修改后，可锁定分节或点「检查更新」。比较原文和更新稿，再逐节选择「采用更新」或「保留原文」。锁定节保留原文，若引用失效，先解锁再复核更新。预览时不会写回，来源或版本有变化时须重新检查。旧版分节简报首次检查会列出全部可比的分节。纯 Markdown 原稿保留原状。
+- 场景和证据取舍分别保存在当前项目的 `scenes.json`、`evidence.json`。使用原有项目目录保存简报及比对所需的摘要值。本功能不写小说正文。
+- 多对 CP 可以在「档案 → CP 档案」切换编辑。在「准备」中确认这次生成简报所用的 CP。选择只影响简报的 CP 关系部分，时间线和已审说法仍按项目汇总。正式简报、来源复核与导出沿用原流程。
+- 新导入的笔记可以按标题查找。旧索引没有标题时，可通过摘录搜索并打开详情查看。
+
 ## 快速开始
 
 1. 新建项目：明星 / 团体 / CP。
@@ -86,7 +99,7 @@ npm i dsh-novel-idole
 
 Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`、`idole_add_subject`、`idole_add_cp`、`idole_browser_login`、`idole_start_collect`、`idole_start_collect_batch`、`idole_start_watchlist_check`、`idole_collect`、`idole_collect_batch`、`idole_list_candidates`、`idole_review_candidates`、`idole_search_identities`、`idole_confirm_identity`、`idole_list_assets`、`idole_get_asset`、`idole_update_asset`、`idole_delete_asset`、`idole_ingest_manual`、`idole_timeline`、`idole_save_event`、`idole_list_claims`、`idole_save_claim`、`idole_review_claim`、`idole_cp_profile`、`idole_save_cp_profile`、`idole_scan_fanworks`、`idole_list_fanworks`、`idole_brief`、`idole_list_briefs`、`idole_get_brief`、`idole_save_brief`、`idole_rebuild_asset_index`、`idole_cleanup`、`idole_check`、`idole_export`、`idole_download_media`、`idole_extract_text`、`idole_settings`、`idole_save_settings`。
 
-## 已知限制（0.3.3）
+## 已知限制（0.4.0）
 
 - 媒体下载未接 UI；只支持单素材选择，尚未做 20 项批量 Job、`mediaId`/journal 恢复。
 - OCR/ASR 仅提供配置，本版不会执行本地识别命令。
@@ -94,7 +107,7 @@ Host 工具（模型可调用）包括：`idole_status`、`idole_create_project`
 - 微博热搜/转发、B 站评论依赖公开页面/API，登录墙/风控会降级。
 - 豆瓣仅单页、已登录 capture；匿名临时上下文未做。
 - 本地 HTTPS 真实 TLS mock 未落地；smoke 为 transport/宿主级模拟。
-- 真实站点、宿主、供应商长测后置。
+- 已在 Windows 的 DSH 桌面宿主 Web 界面验证侧栏流程，使用隔离的 Edge 和合成项目。真实站点、外部摘要服务和其他平台仍待验证。
 - 全网搜索没有发布日期，时间水位为空；Watchlist 只按 URL 去重早停，不能按发布时间判断新旧。
 - 分段索引写入仍全量重写。
 - 0.2.0 的候选/后台 Job/Watchlist/身份/简报/migration 以单测和 fixture 为主；真实登录、真实站点长测仍未验收。

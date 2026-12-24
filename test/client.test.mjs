@@ -34,9 +34,10 @@ test("client module registers a factory and tab", async () => {
 
   let registeredTab = null;
   let registeredBody = null;
+  const launchers = new Map(), opened = [];
   const services = {
     sidebarRightTabs: { register: (options) => { registeredTab = options; return options; } },
-    sidebarRight: { openTab: () => {} },
+    sidebarRight: { openTab: kind => opened.push(kind) },
   };
   const ctx = {
     remote: { $mount: async () => () => {} },
@@ -50,6 +51,7 @@ test("client module registers a factory and tab", async () => {
           inject: (_name, factory) => factory(),
           register: (options, component) => {
             if (options?.name === "sidebar.right.pane.tab") registeredBody = { options, component };
+            else launchers.set(options.name, options);
             return options;
           },
         },
@@ -63,6 +65,10 @@ test("client module registers a factory and tab", async () => {
   assert.equal(registeredTab?.title(), "偶像");
   assert.equal(registeredBody?.options?.key, "dsh-novel-idole");
   assert.equal(typeof registeredBody?.component, "function");
+  for (const slot of ["conversation.hero.options", "conversation.session.header.utilities"]) {
+    launchers.get(slot).inject().open();
+  }
+  assert.deepEqual(opened, ["novel-idole", "novel-idole"]);
 });
 
 test("client has a load generation guard for project switches", async () => {

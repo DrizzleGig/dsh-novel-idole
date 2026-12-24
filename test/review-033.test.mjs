@@ -443,7 +443,7 @@ test("panel clears a pass on edit, shows blockers, and drops late checks and tim
     return f.service.check(o);
   }});
   await ui.click("准备");
-  ui.type(x=>x.value==="","示例");
+  ui.type(x=>x["aria-label"]==="要检查的文本","示例");
   await ui.click("检查");
   assert(ui.shown("没有 blocker"));
   ui.type(x=>x.value==="示例","家庭住址（模拟字段名）");
@@ -713,4 +713,173 @@ test("purging an asset also removes exact duplicate candidate copies, preserving
   assert.equal(rows.length,1);
   assert.equal(rows[0].payload.text,"KEEP");
   await assert.rejects(store.getCandidate(projectId,batch.duplicates[0].candidateId));
+});
+
+test("DSH wrapper: reads project, displays blocker findings, reports transport errors and retries", async t => {
+  const f = await fixture(t);
+  const wrap = value => ({ ok: true, value });
+  let fail = false;
+  const ui = await mount(f, {
+    status: async () => wrap(await f.service.status()),
+    listAssets: async (_, o) => wrap(await f.service.listAssets(o)),
+    check: async (_, o) => fail
+      ? { ok: false, error: { message: "模拟连接中断" } }
+      : wrap(await f.service.check(o)),
+  });
+  await ui.click("准备");
+  ui.type(p => !p.placeholder && p.value === "", "家庭住址（模拟）");
+  await ui.click("检查");
+  assert(ui.shown("存在 blocker"));
+  fail = true;
+  await ui.click("检查");
+  assert(ui.shown("模拟连接中断"));
+  assert(!ui.shown("存在 blocker"));
+  fail = false;
+  await ui.click("检查");
+  assert(ui.shown("存在 blocker"));
+});
+
+test("DSH wrapped project creation opens its project and retains the first project's inputs", async t => {
+  const f = await fixture(t);
+  const ui = await mount(f, {
+    status: async () => ({ ok:true, value:await f.service.status() }),
+    createProject: async (_, o) => ({ ok:true, value:await f.service.createProject(o) }),
+  });
+  await ui.click("采集");
+  ui.type(p => p.placeholder?.includes("采访摘录"), "只属于 A 的草稿");
+  ui.find(n => n.props?.label === "新建项目" && n.props?.onClick).props.onClick();
+  ui.find(n => n.props?.placeholder === "例：雾港来信").props.onChange({ target:{ value:"第二份档案" } });
+  await ui.find(n => n.type === "form").props.onSubmit({preventDefault() {}});
+  const [created] = await f.store.listProjects();
+  assert.equal(created.title, "第二份档案");
+  assert(ui.find(n => n.type === "select" && n.props.value === created.projectId));
+  await ui.click("采集");
+  assert(!ui.shown("只属于 A 的草稿"));
+  await ui.switchTo(created.projectId, f.projectId);
+  assert(ui.shown("只属于 A 的草稿"));
+});
+
+test("adding evidence from the library appends once and never erases a claim draft", async t => {
+  const f = await fixture(t);
+  const a = await f.add("灯光熄灭");
+  const b = await f.add("台上只剩一把吉他");
+  const ui = await mount(f, {getAsset:async (_, o) => ({ok:true,value:await f.service.getAsset(o)})});
+  await ui.click("档案");
+  await ui.click("说法");
+  ui.type(p => p.value === "", "散场后他们没有离开");
+  for (const item of [a,b,a]) {
+    await ui.click("素材");
+    await ui.find(n => n.props?.key === item.assetId && n.props.onClick).props.onClick();
+    await ui.click("以此为证据写说法");
+    assert(ui.shown("散场后他们没有离开"));
+  }
+  assert.equal(ui.find(n => n.props?.["aria-label"] === "证据 ID（逗号分隔）").props.value, a.assetId + "," + b.assetId);
+});
+
+test("CP profile edits are controlled, scoped to one pair, and can clear saved text", async t => {
+  const f = await fixture(t);
+  const save = name => f.store.saveCp(f.projectId, {name,direction:"BA",dynamics:name,warnings:"旧雷点",tropes:["旧标签"]});
+  const a = await save("初见"), b = await save("重逢");
+  const ui = await mount(f, {
+    listCps: (_,o) => f.service.listCps(o),
+    saveCpProfile: async (_,o) => ({ok:true,value:await f.service.saveCpProfile(o)}),
+  });
+  await ui.click("档案");
+  await ui.click("CP 档案");
+  const change = (from,value) => ui.find(n => n.props?.value === from && n.props.onChange).props.onChange({target:{value}});
+  change("初见","编辑中");
+  change(a.cpId,b.cpId);
+  assert(!ui.shown("编辑中"));
+  change("BA","双向");
+  change("旧雷点","");
+  change("旧标签","");
+  await ui.click("保存 CP 档案");
+  const [left,right] = await f.store.listCps(f.projectId);
+  assert.deepEqual([left.dynamics,left.direction,right.dynamics,right.direction,right.warnings,right.tropes],["初见","BA","重逢","双向","",[]]);
+  change(b.cpId,a.cpId);
+  assert(ui.shown("编辑中"));
+});
+
+test("scene preview respects selection order, project boundaries, risk and current source state", async t => {
+  const f = await fixture(t);
+  const a = await f.add("灯光熄灭",{url:"https://example.test/post?token=hidden"});
+  const b = await f.add("吉他靠在墙边");
+  await f.add("未选择的笔记");
+  const preview = (assetIds, goal = "重逢") => f.service.scenePrompt({projectId:f.projectId,goal,assetIds});
+  const {prompt} = await preview([b.assetId,a.assetId]);
+  assert(prompt.includes(b.assetId) && prompt.includes(a.assetId));
+  assert(prompt.indexOf("吉他") < prompt.indexOf("灯光"));
+  assert.doesNotMatch(prompt, /未选择的笔记|hidden|manual:\/\//);
+  assert.match(prompt, /虚构/);
+  assert.equal((await f.store.listBriefs(f.projectId)).length,0);
+  await assert.rejects(preview([]),/1 到 6/);
+  await assert.rejects(preview(Array.from({length:7},(_,i)=>"a_"+i)),/1 到 6/);
+  await assert.rejects(preview([a.assetId],"模拟家庭住址"),/边界/);
+  const other = await f.store.createProject({title:"另一个项目"});
+  await assert.rejects(f.service.scenePrompt({projectId:other.projectId,goal:"重逢",assetIds:[a.assetId]}));
+  await f.service.deleteAsset({projectId:f.projectId,assetId:b.assetId});
+  await assert.rejects(preview([b.assetId]));
+  const row = (await f.store.putCandidates(f.projectId,[{kind:"asset",payload:{url:"https://example.test/live",text:"返场"}}])).added[0];
+  const review = action => f.store.reviewCandidate(f.projectId,row.candidateId,action);
+  const {promotedTo} = await review("promote");
+  assert.match((await preview([promotedTo])).prompt,/返场/);
+  await review("mark-risk");
+  await assert.rejects(preview([promotedTo]),/风险/);
+});
+
+test("collection uses only the active platform target and opens the candidate queue", async t => {
+  const f = await fixture(t);
+  const calls = [];
+  const ui = await mount(f, {
+    startCollect: async (_,options) => {
+      calls.push(options);
+      return {ok:true,value:{jobId:"demo"}};
+    },
+    jobStatus: async () => ({ok:true,value:{job:{jobId:"demo",status:"succeeded",candidateCount:1}}}),
+    listCandidates: async () => ({ok:true,value:{pending:1,candidates:[
+      {candidateId:"demo",status:"pending",payload:{title:"待审视频"}},
+    ]}}),
+  });
+  await ui.click("采集");
+  await ui.click("微博");
+  const target = () => ui.find(n => n.type === "input" && !n.props.type);
+  target().props.onChange({target:{value:"微博词"}});
+  await ui.click("B 站");
+  assert.equal(target().props.value,"");
+  target().props.onChange({target:{value:"彩排花絮"}});
+  await ui.click("开始采集");
+  assert.deepEqual(calls.map(c => [c.platform,c.kind,c.target]), [["bilibili","search","彩排花絮"]]);
+  assert(ui.shown("待审视频"));
+  await ui.click("采集");
+  await ui.click("微博");
+  assert.equal(target().props.value, "微博词");
+});
+
+test("a failed refresh is visible and preserves the current project and scene draft", async t => {
+  const f = await fixture(t);
+  let broken = false;
+  const ui = await mount(f, {status:async () => broken ? {ok:false,error:{message:"读取超时"}} : f.service.status()});
+  await ui.click("准备");
+  ui.type(p => p.placeholder?.includes("例：散场"),"只有一把伞");
+  const refresh = () => ui.find(n => n.props?.label === "刷新" && n.props.onClick).props.onClick();
+  broken = true;
+  await refresh();
+  assert(ui.shown("读取超时") && ui.shown("只有一把伞"));
+  broken = false;
+  await refresh();
+  assert(!ui.shown("读取超时") && ui.shown("只有一把伞"));
+});
+
+test("brief uses the selected CP and keeps the full project snapshot valid", async t => {
+  const { projectId, service, store } = await fixture(t);
+  await store.saveCp(projectId, {name:"默认组合", dynamics:"甲方案"});
+  const second = await store.saveCp(projectId, {name:"目标组合", dynamics:"乙方案"});
+  const {brief} = await service.brief({projectId,cpId:second.cpId});
+  const cp = brief.sections.find(s => s.id === "cp");
+  assert.match(cp.body,/目标组合/);
+  assert.doesNotMatch(cp.body,/甲方案/);
+  const result = await service.export({projectId,format:"markdown",briefId:brief.briefId,expectedRevision:brief.revision});
+  assert(!result.warning);
+  assert.match(await fs.readFile(result.path,"utf8"),/乙方案/);
+  await assert.rejects(service.brief({projectId,cpId:"cp_unknown"}),/不属于当前项目/);
 });
